@@ -1,0 +1,52 @@
+# FraudSpotter Configuration
+
+# ─── Datasets ────────────────────────────────────────────────────────────────
+data:
+  kaggle_dataset: "clmentbisaillon/fake-and-real-news-dataset"
+  liar_dataset: "liar"                  # HuggingFace datasets hub
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"
+  max_length: 128                        # token truncation length
+  test_size: 0.15
+  val_size: 0.15
+  seed: 42
+
+# ─── Models ──────────────────────────────────────────────────────────────────
+models:
+  bert:
+    name: "bert-base-uncased"
+    output_dir: "models/bert"
+  distilbert:
+    name: "distilbert-base-uncased"
+    output_dir: "models/distilbert"
+
+# ─── Training ────────────────────────────────────────────────────────────────
+training:
+  epochs: 4
+  batch_size: 16
+  eval_batch_size: 32
+  learning_rate: 2.0e-5
+  weight_decay: 0.01
+  warmup_ratio: 0.1
+  fp16: true                             # mixed precision (set false if no GPU)
+  gradient_accumulation_steps: 2
+  save_total_limit: 2
+  load_best_model_at_end: true
+  metric_for_best_model: "f1"
+
+# ─── Outputs ─────────────────────────────────────────────────────────────────
+outputs:
+  results_dir: "outputs/results"
+  figures_dir: "outputs/figures"
+  reports_dir: "outputs/reports"
+
+# ─── Explainability ──────────────────────────────────────────────────────────
+explainability:
+  shap_n_samples: 100                   # background samples for KernelSHAP
+  shap_max_display: 20                  # tokens shown in SHAP bar plot
+
+# ─── Gradio Demo ─────────────────────────────────────────────────────────────
+demo:
+  default_model: "distilbert"           # "bert" or "distilbert"
+  server_port: 7860
+  share: false

@@ -1,0 +1,173 @@
+# ============================================================
+# CSE472 Project .gitignore
+# Python | Machine Learning | Data Science | Kaggle
+# ============================================================
+
+# ---------------------------
+# Environment & Secrets
+# ---------------------------
+.env
+.env.*
+*.env
+!.env.example
+kaggle.json
+secrets.yaml
+secrets.json
+
+# ---------------------------
+# Assignment & Coursework Specific
+# ---------------------------
+Project Description.md
+demo_test_questions.md
+
+# ---------------------------
+# Python
+# ---------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+*.pyd
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+eggs/
+parts/
+var/
+sdist/
+develop-eggs/
+.installed.cfg
+lib/
+lib64/
+.Python
+
+# ---------------------------
+# Virtual Environments
+# ---------------------------
+.venv/
+venv/
+env/
+ENV/
+.virtualenv/
+Pipfile.lock
+
+# ---------------------------
+# Jupyter Notebooks
+# ---------------------------
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# ---------------------------
+# Data Files (large/raw data)
+# ---------------------------
+data/raw/*
+data/processed/*
+data/external/*
+data/interim/*
+*.csv
+*.tsv
+*.json
+*.parquet
+*.feather
+*.h5
+*.hdf5
+*.pkl
+*.pickle
+*.npy
+*.npz
+*.zip
+*.tar
+*.tar.gz
+*.tar.bz2
+*.gz
+*.7z
+*.rar
+
+# Keep placeholder files in data folders
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+
+# ---------------------------
+# Model Files
+# ---------------------------
+models/*
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.bin
+*.onnx
+*.pb
+*.tflite
+*.h5
+*.keras
+*.joblib
+
+# Keep the models directory structure
+!models/.gitkeep
+
+# ---------------------------
+# Outputs & Results
+# ---------------------------
+outputs/*
+logs/
+runs/
+results/
+checkpoints/
+wandb/
+mlruns/
+*.log
+*.out
+
+# Keep outputs directory
+!outputs/.gitkeep
+
+# ---------------------------
+# IDE & Editor
+# ---------------------------
+.vscode/settings.json
+.vscode/launch.json
+.idea/
+*.sublime-project
+*.sublime-workspace
+.spyderproject.cfg
+.spyproject/
+.ropeproject/
+
+# ---------------------------
+# OS Files
+# ---------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+ehthumbs.db
+
+# ---------------------------
+# Testing & Coverage
+# ---------------------------
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+coverage.xml
+*.cover
+nosetests.xml
+test-results/
+
+# ---------------------------
+# Documentation Builds
+# ---------------------------
+docs/_build/
+site/
+
+# ---------------------------
+# Miscellaneous
+# ---------------------------
+*.bak
+*.tmp
+*.swp
+*.swo
+*~
+.cache/
