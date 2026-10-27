@@ -84,6 +84,7 @@ export default function App() {
         setActiveTab={setActiveTab} 
         serverOnline={serverOnline}
         activeModel={activeModel}
+        models={models}
       />
 
       {/* Full-Screen Main Content Body with Balanced Padding */}
