@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { 
   ShieldCheck, 
   AlertTriangle, 
@@ -7,28 +7,23 @@ import {
   Search, 
   RotateCcw, 
   Cpu, 
-  CheckCircle2, 
-  XCircle,
-  HelpCircle,
-  TrendingUp,
   BarChart3,
-  Flame,
   Info
 } from 'lucide-react';
 
-export default function LiveAnalysisTab({ models, presets, onScan, loading, result, activeModel, setActiveModel }) {
-  const [inputText, setInputText] = useState(
-    "Washington (Reuters) - The Federal Reserve held interest rates steady on Wednesday, citing stable economic growth and low unemployment across the United States."
-  );
+export default function LiveAnalysisTab({ 
+  models, 
+  presets, 
+  onScan, 
+  onClearResult,
+  loading, 
+  result, 
+  activeModel, 
+  setActiveModel 
+}) {
+  const [inputText, setInputText] = useState("");
   const [runShap, setRunShap] = useState(false);
   const [hoveredToken, setHoveredToken] = useState(null);
-
-  // Auto-run once on mount if no result
-  useEffect(() => {
-    if (!result && inputText) {
-      onScan(inputText, activeModel, false);
-    }
-  }, []);
 
   const handlePresetClick = (preset) => {
     setInputText(preset.text);
@@ -40,6 +35,9 @@ export default function LiveAnalysisTab({ models, presets, onScan, loading, resu
 
   const handleClear = () => {
     setInputText("");
+    if (onClearResult) {
+      onClearResult();
+    }
   };
 
   const handleSubmit = (e) => {
@@ -178,9 +176,44 @@ export default function LiveAnalysisTab({ models, presets, onScan, loading, resu
         </div>
       </section>
 
-      {/* Bottom Section: Veracity Dossier & Attribution Results */}
-      {result && (
-        <section className={`glass-panel result-dossier-card ${isReal ? 'dossier-real' : 'dossier-fake'} animate-fade-in`}>
+      {/* Bottom Section: Veracity Dossier & Attribution Results or Loading State */}
+      {loading ? (
+        <section className="glass-panel scanning-dossier-card" aria-live="polite">
+          <div className="scanning-header-row">
+            <div className="scanning-icon-container">
+              <Cpu size={24} className="spinning-cpu-icon" />
+              <div className="scanning-pulse-ring"></div>
+            </div>
+            <div className="scanning-titles">
+              <h3 className="scanning-title">Analyzing Neural Attention & Veracity Weights...</h3>
+              <p className="scanning-subtitle">
+                Computing transformer forward pass and token-level credibility attributions
+              </p>
+            </div>
+          </div>
+
+          <div className="scanning-track">
+            <div className="scanning-beam"></div>
+          </div>
+
+          <div className="skeleton-grid">
+            <div className="skeleton-shimmer skeleton-cell" />
+            <div className="skeleton-shimmer skeleton-cell" />
+            <div className="skeleton-shimmer skeleton-cell" />
+            <div className="skeleton-shimmer skeleton-cell" />
+          </div>
+
+          <div className="skeleton-tokens">
+            <div className="skeleton-shimmer skeleton-chip" style={{ width: '85px' }} />
+            <div className="skeleton-shimmer skeleton-chip" style={{ width: '130px' }} />
+            <div className="skeleton-shimmer skeleton-chip" style={{ width: '95px' }} />
+            <div className="skeleton-shimmer skeleton-chip" style={{ width: '150px' }} />
+            <div className="skeleton-shimmer skeleton-chip" style={{ width: '75px' }} />
+            <div className="skeleton-shimmer skeleton-chip" style={{ width: '115px' }} />
+          </div>
+        </section>
+      ) : result ? (
+        <section className={`glass-panel result-dossier-card ${isReal ? 'dossier-real' : 'dossier-fake'}`}>
           {/* Main Verdict Banner */}
           <div className="verdict-banner">
             <div className="verdict-left">
@@ -364,6 +397,27 @@ export default function LiveAnalysisTab({ models, presets, onScan, loading, resu
               </div>
             </div>
           )}
+        </section>
+      ) : (
+        <section className="glass-panel ready-state-card animate-fade-in">
+          <div className="ready-icon-halo">
+            <ShieldCheck size={32} />
+          </div>
+          <h3 className="ready-title">Awaiting News Headline for Verification</h3>
+          <p className="ready-desc">
+            Type or paste a claim into the scanner above and click <strong>Scan Veracity Now</strong>, or select any of the 1-click test scenarios to evaluate credibility in real time.
+          </p>
+          <div className="ready-features-row">
+            <span className="ready-feature-item">
+              <Zap size={13} className="text-indigo" /> Sub-50ms Inference
+            </span>
+            <span className="ready-feature-item">
+              <Sparkles size={13} className="text-indigo" /> Word-Level Attributions
+            </span>
+            <span className="ready-feature-item">
+              <Cpu size={13} className="text-indigo" /> Multi-Model Architecture
+            </span>
+          </div>
         </section>
       )}
     </div>

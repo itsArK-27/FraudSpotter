@@ -93,6 +93,7 @@ export default function App() {
             models={models}
             presets={presets}
             onScan={handleScan}
+            onClearResult={() => setScanResult(null)}
             loading={scanLoading}
             result={scanResult}
             activeModel={activeModel}
