@@ -50,7 +50,9 @@ def main():
     parser.add_argument("--datasets", nargs="+", choices=["kaggle", "liar"],
                         default=["kaggle", "liar"])
     parser.add_argument("--no-demo",  action="store_true",
-                        help="Do not launch the Gradio demo at the end")
+                        help="Do not launch the demo at the end")
+    parser.add_argument("--ui",       choices=["react", "gradio"], default="react",
+                        help="Choose interface to launch: 'react' (default, modern full-screen suite) or 'gradio'")
     parser.add_argument("--config",   default="config.yaml")
     args = parser.parse_args()
 
@@ -95,7 +97,10 @@ def main():
 
     # ── 7. Demo ───────────────────────────────────────────
     if not args.no_demo:
-        run([py, "app/demo.py", "--config", args.config], "Launch Gradio Demo")
+        if args.ui == "react":
+            run([py, "app/api_server.py"], "Launch FraudSpotter React Suite")
+        else:
+            run([py, "app/demo.py", "--config", args.config], "Launch Gradio Demo")
 
 
 if __name__ == "__main__":

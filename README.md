@@ -113,17 +113,31 @@ python src/explain.py --model distilbert --dataset kaggle \
   --text "Scientists discover new method to reverse aging"
 ```
 
-### 7. Launch Gradio Demo
+### 7. Launch Interactive Interface
 
 ```bash
+# Launch modern full-screen React Enterprise Suite (Recommended):
+python app/api_server.py
+# → Opens at http://localhost:7860
+
+# Or launch Gradio demo:
 python app/demo.py
 # → Opens at http://localhost:7860
+```
+
+For frontend developers developing with Vite hot-module reload:
+```bash
+cd frontend
+npm install
+npm run dev
+# → Vite dev server at http://localhost:5173 (proxies /api to FastAPI)
 ```
 
 ### 🚀 Run Everything at Once
 
 ```bash
-python run_pipeline.py
+python run_pipeline.py            # runs pipeline and launches React suite
+python run_pipeline.py --ui gradio # runs pipeline and launches Gradio
 ```
 
 ---
@@ -136,7 +150,9 @@ python run_pipeline.py
 | NLP Models | HuggingFace Transformers (BERT, DistilBERT) |
 | Training API | HuggingFace Trainer |
 | Explainability | SHAP (KernelSHAP via Text masker) |
-| Demo UI | Gradio 4.x |
+| Modern Frontend | React 19 + Vite (Full-screen Glassmorphism UI) |
+| API Backend | FastAPI + Uvicorn |
+| Classic Demo UI | Gradio 4.x |
 | Data | Kaggle Fake News + LIAR dataset (HF Hub) |
 
 ---

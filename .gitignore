@@ -42,6 +42,7 @@ develop-eggs/
 lib/
 lib64/
 .Python
+node_modules/
 
 # ---------------------------
 # Virtual Environments
@@ -69,6 +70,9 @@ data/interim/*
 *.csv
 *.tsv
 *.json
+!package*.json
+!**/package*.json
+!tsconfig*.json
 *.parquet
 *.feather
 *.h5
