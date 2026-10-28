@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Navbar from './components/Navbar';
+import VerticalNavbar from './components/VerticalNavbar';
 import LiveAnalysisTab from './components/LiveAnalysisTab';
 import BatchAnalyticsTab from './components/BatchAnalyticsTab';
 import ModelHubTab from './components/ModelHubTab';
@@ -15,34 +16,55 @@ export default function App() {
   const [scanResult, setScanResult] = useState(null);
   const [scanLoading, setScanLoading] = useState(false);
 
-  // Navigation Bar Collapse & Booting State
-  // "When the page loads, nav bar is closed but opens in a sec to act as booting up animation. It should feel smooth."
+  // Batch analysis state
+  const [batchData, setBatchData] = useState(null);
+  const [batchLoading, setBatchLoading] = useState(false);
+
+  // Top Navigation Bar Collapse & Booting State
   const [isNavCollapsed, setIsNavCollapsed] = useState(true);
   const [isBooting, setIsBooting] = useState(true);
 
+  // Page-Specific Vertical Navigation Bar Collapse & Booting State
+  // "When the page loads, nav bar is closed but opens in a sec to act as booting up animation. It should feel smooth."
+  const [isVNavCollapsed, setIsVNavCollapsed] = useState(true);
+  const [isVNavBooting, setIsVNavBooting] = useState(true);
+
   useEffect(() => {
+    // Top bar boots down
     const bootTimer = setTimeout(() => {
       setIsNavCollapsed(false);
       setIsBooting(false);
-    }, 900); // Opens smoothly after ~1s boot
+    }, 900);
 
-    return () => clearTimeout(bootTimer);
+    // Vertical nav bar boots open in ~1s
+    const vnavBootTimer = setTimeout(() => {
+      setIsVNavCollapsed(false);
+      setIsVNavBooting(false);
+    }, 1000);
+
+    return () => {
+      clearTimeout(bootTimer);
+      clearTimeout(vnavBootTimer);
+    };
   }, []);
 
-  // Keyboard shortcut listener (Alt+N to toggle collapse, Esc to expand)
+  // Keyboard shortcut listener (Alt+N for top nav, Alt+V for vertical nav)
   useEffect(() => {
     const handleKeyDown = (e) => {
       const isInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
       if (!isInput) {
-        if ((e.altKey && e.key.toLowerCase() === 'n') || (e.key === 'Escape' && isNavCollapsed)) {
+        if (e.altKey && e.key.toLowerCase() === 'n') {
           e.preventDefault();
           setIsNavCollapsed((prev) => !prev);
+        } else if (e.altKey && e.key.toLowerCase() === 'v') {
+          e.preventDefault();
+          setIsVNavCollapsed((prev) => !prev);
         }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isNavCollapsed]);
+  }, []);
 
   // Fetch initial system data
   useEffect(() => {
@@ -119,39 +141,62 @@ export default function App() {
         isBooting={isBooting}
       />
 
-      {/* Full-Screen Main Content Body with Balanced Padding */}
-      <main className="app-container">
-        {activeTab === 'live' && (
-          <LiveAnalysisTab
-            models={models}
-            presets={presets}
-            onScan={handleScan}
-            onClearResult={() => setScanResult(null)}
-            loading={scanLoading}
-            result={scanResult}
-            activeModel={activeModel}
-            setActiveModel={setActiveModel}
-          />
-        )}
+      {/* Main Application Body with Page-Specific Vertical Sidebar and Content Area */}
+      <div className={`app-body-wrapper ${isVNavCollapsed ? 'vnav-is-collapsed' : 'vnav-is-expanded'} ${isVNavBooting ? 'vnav-is-booting' : ''}`}>
+        <VerticalNavbar
+          activeTab={activeTab}
+          isCollapsed={isVNavCollapsed}
+          setIsCollapsed={setIsVNavCollapsed}
+          isBooting={isVNavBooting}
+          scanResult={scanResult}
+          scanLoading={scanLoading}
+          batchData={batchData}
+          batchLoading={batchLoading}
+          models={models}
+          presets={presets}
+          activeModel={activeModel}
+          onClearLive={() => setScanResult(null)}
+          onClearBatch={() => setBatchData(null)}
+        />
 
-        {activeTab === 'batch' && (
-          <BatchAnalyticsTab
-            models={models}
-            activeModel={activeModel}
-            setActiveModel={setActiveModel}
-          />
-        )}
+        {/* Full-Screen Main Content Body with Balanced Padding */}
+        <main className="app-container">
+          {activeTab === 'live' && (
+            <LiveAnalysisTab
+              models={models}
+              presets={presets}
+              onScan={handleScan}
+              onClearResult={() => setScanResult(null)}
+              loading={scanLoading}
+              result={scanResult}
+              activeModel={activeModel}
+              setActiveModel={setActiveModel}
+            />
+          )}
 
-        {activeTab === 'models' && (
-          <ModelHubTab
-            models={models}
-          />
-        )}
+          {activeTab === 'batch' && (
+            <BatchAnalyticsTab
+              models={models}
+              activeModel={activeModel}
+              setActiveModel={setActiveModel}
+              batchData={batchData}
+              setBatchData={setBatchData}
+              loading={batchLoading}
+              setLoading={setBatchLoading}
+            />
+          )}
 
-        {activeTab === 'api' && (
-          <ApiDocsTab />
-        )}
-      </main>
+          {activeTab === 'models' && (
+            <ModelHubTab
+              models={models}
+            />
+          )}
+
+          {activeTab === 'api' && (
+            <ApiDocsTab />
+          )}
+        </main>
+      </div>
 
       {/* Edge-to-Edge System Footer */}
       <footer className="app-footer">

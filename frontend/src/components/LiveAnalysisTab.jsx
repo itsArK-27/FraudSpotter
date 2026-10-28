@@ -54,7 +54,7 @@ export default function LiveAnalysisTab({
   return (
     <div className="tab-pane-full">
       {/* Top Section: Full-Width Input Hub */}
-      <section className="glass-panel input-hub-card">
+      <section className="glass-panel input-hub-card" id="section-live-input">
         <div className="card-header-row">
           <div className="header-titles">
             <h2 className="section-title">
@@ -152,7 +152,7 @@ export default function LiveAnalysisTab({
         </form>
 
         {/* 1-Click Scenario Preset Cards */}
-        <div className="presets-wrapper">
+        <div className="presets-wrapper" id="section-live-presets">
           <div className="presets-label">
             <Sparkles size={14} className="sparkle-icon" />
             <span>1-Click Test Scenarios:</span>
@@ -178,7 +178,7 @@ export default function LiveAnalysisTab({
 
       {/* Bottom Section: Veracity Dossier & Attribution Results or Loading State */}
       {loading ? (
-        <section className="glass-panel scanning-dossier-card" aria-live="polite">
+        <section className="glass-panel scanning-dossier-card" id="section-live-loading" aria-live="polite">
           <div className="scanning-header-row">
             <div className="scanning-icon-container">
               <Cpu size={24} className="spinning-cpu-icon" />
@@ -213,7 +213,7 @@ export default function LiveAnalysisTab({
           </div>
         </section>
       ) : result ? (
-        <section className={`glass-panel result-dossier-card ${isReal ? 'dossier-real' : 'dossier-fake'}`}>
+        <section className={`glass-panel result-dossier-card ${isReal ? 'dossier-real' : 'dossier-fake'}`} id="section-live-verdict">
           {/* Main Verdict Banner */}
           <div className="verdict-banner">
             <div className="verdict-left">
@@ -292,7 +292,7 @@ export default function LiveAnalysisTab({
           </div>
 
           {/* Word-Level Attribution Map */}
-          <div className="attribution-section">
+          <div className="attribution-section" id="section-live-attribution">
             <div className="attribution-header-bar">
               <div className="attr-title-group">
                 <Sparkles size={17} className="sparkle-icon" />
@@ -370,7 +370,7 @@ export default function LiveAnalysisTab({
 
           {/* Top Predictors Horizontal Bar Chart */}
           {result.top_predictors && result.top_predictors.length > 0 && (
-            <div className="predictors-chart-section">
+            <div className="predictors-chart-section" id="section-live-predictors">
               <div className="chart-header">
                 <BarChart3 size={17} className="chart-icon" />
                 <h3 className="chart-title">Key Linguistic Indicators (Top Predictors)</h3>

@@ -47,7 +47,7 @@ print(f"Key Triggers: {[p['token'] for p in data['top_predictors']]}")`;
 
   return (
     <div className="tab-pane-full">
-      <section className="glass-panel api-docs-card">
+      <section className="glass-panel api-docs-card" id="section-api-overview">
         <div className="section-header-block">
           <div className="header-titles">
             <h2 className="section-title">
@@ -61,7 +61,7 @@ print(f"Key Triggers: {[p['token'] for p in data['top_predictors']]}")`;
         </div>
 
         {/* Endpoints Table */}
-        <div className="api-endpoints-block">
+        <div className="api-endpoints-block" id="section-api-endpoints">
           <h3 className="sub-heading">RESTful Endpoints</h3>
           <div className="endpoints-table-wrap">
             <table className="endpoints-table">
@@ -90,9 +90,9 @@ print(f"Key Triggers: {[p['token'] for p in data['top_predictors']]}")`;
         </div>
 
         {/* Code Snippets */}
-        <div className="code-snippets-grid">
+        <div className="code-snippets-grid" id="section-api-code">
           {/* cURL */}
-          <div className="code-snippet-box">
+          <div className="code-snippet-box" id="section-api-curl">
             <div className="code-header">
               <div className="code-title">
                 <Terminal size={15} />
@@ -113,7 +113,7 @@ print(f"Key Triggers: {[p['token'] for p in data['top_predictors']]}")`;
           </div>
 
           {/* Python */}
-          <div className="code-snippet-box">
+          <div className="code-snippet-box" id="section-api-python">
             <div className="code-header">
               <div className="code-title">
                 <Code2 size={15} />

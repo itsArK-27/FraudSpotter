@@ -12,10 +12,24 @@ import {
   Sparkles
 } from 'lucide-react';
 
-export default function BatchAnalyticsTab({ models, activeModel, setActiveModel }) {
+export default function BatchAnalyticsTab({ 
+  models, 
+  activeModel, 
+  setActiveModel,
+  batchData: externalBatchData,
+  setBatchData: externalSetBatchData,
+  loading: externalLoading,
+  setLoading: externalSetLoading
+}) {
   const [file, setFile] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [batchData, setBatchData] = useState(null);
+  const [internalLoading, setInternalLoading] = useState(false);
+  const [internalBatchData, setInternalBatchData] = useState(null);
+
+  const batchData = externalBatchData !== undefined ? externalBatchData : internalBatchData;
+  const setBatchData = externalSetBatchData || setInternalBatchData;
+  const loading = externalLoading !== undefined ? externalLoading : internalLoading;
+  const setLoading = externalSetLoading || setInternalLoading;
+
   const [filterType, setFilterType] = useState('ALL'); // ALL, FAKE, REAL
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -106,7 +120,7 @@ export default function BatchAnalyticsTab({ models, activeModel, setActiveModel 
   return (
     <div className="tab-pane-full">
       {/* Upload & Controls Section */}
-      <section className="glass-panel batch-controls-card">
+      <section className="glass-panel batch-controls-card" id="section-batch-upload">
         <div className="batch-header-row">
           <div className="header-titles">
             <h2 className="section-title">
@@ -156,7 +170,7 @@ export default function BatchAnalyticsTab({ models, activeModel, setActiveModel 
           </div>
 
           <div className="batch-quick-actions">
-            <div className="demo-box">
+            <div className="demo-box" id="section-batch-demo">
               <div className="demo-box-header">
                 <Sparkles size={16} className="sparkle-icon" />
                 <span className="demo-box-title">Instant Evaluation Dataset</span>
@@ -191,7 +205,7 @@ export default function BatchAnalyticsTab({ models, activeModel, setActiveModel 
 
       {/* Loading State */}
       {loading && (
-        <div className="glass-panel batch-loading-card">
+        <div className="glass-panel batch-loading-card" id="section-batch-loading">
           <div className="batch-spinner"></div>
           <h3 className="loading-title">Processing High-Throughput Batch Inference</h3>
           <p className="loading-desc">
@@ -202,9 +216,9 @@ export default function BatchAnalyticsTab({ models, activeModel, setActiveModel 
 
       {/* Results Hub */}
       {batchData && !loading && (
-        <section className="glass-panel batch-results-section animate-fade-in">
+        <section className="glass-panel batch-results-section animate-fade-in" id="section-batch-results">
           {/* Executive KPI Metric Cards */}
-          <div className="batch-kpi-grid">
+          <div className="batch-kpi-grid" id="section-batch-kpis">
             <div className="kpi-card">
               <div className="kpi-icon-wrap icon-neutral">
                 <FileCheck2 size={22} />
@@ -303,7 +317,7 @@ export default function BatchAnalyticsTab({ models, activeModel, setActiveModel 
           </div>
 
           {/* Full-Width Interactive Data Table */}
-          <div className="table-container">
+          <div className="table-container" id="section-batch-table">
             <table className="batch-table">
               <thead>
                 <tr>

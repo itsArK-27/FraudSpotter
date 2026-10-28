@@ -21,7 +21,7 @@ export default function ModelHubTab({ models }) {
   return (
     <div className="tab-pane-full">
       {/* Section 1: Benchmark Architecture Comparison */}
-      <section className="glass-panel model-hub-card">
+      <section className="glass-panel model-hub-card" id="section-model-leaderboard">
         <div className="section-header-block">
           <div className="header-titles">
             <h2 className="section-title">
@@ -87,7 +87,7 @@ export default function ModelHubTab({ models }) {
       </section>
 
       {/* Section 2: Visual Empirical Evaluation Gallery */}
-      <section className="glass-panel gallery-section">
+      <section className="glass-panel gallery-section" id="section-model-gallery">
         <div className="gallery-header-row">
           <div className="header-titles">
             <h3 className="gallery-section-title">
@@ -158,7 +158,7 @@ export default function ModelHubTab({ models }) {
       </section>
 
       {/* Section 3: Technical Pipeline Architecture */}
-      <section className="glass-panel pipeline-arch-card">
+      <section className="glass-panel pipeline-arch-card" id="section-model-pipeline">
         <h3 className="pipeline-title">
           <GitCommit size={18} className="title-icon" />
           End-to-End Deep Learning Architecture
