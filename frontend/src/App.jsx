@@ -9,6 +9,10 @@ import './App.css';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('live');
+  const handleTabChange = (tabId) => {
+    setActiveTab(tabId);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const [models, setModels] = useState([]);
   const [presets, setPresets] = useState([]);
   const [activeModel, setActiveModel] = useState('distilbert_kaggle');
@@ -132,7 +136,7 @@ export default function App() {
       {/* Top Full-Width Navigation */}
       <Navbar 
         activeTab={activeTab} 
-        setActiveTab={setActiveTab} 
+        setActiveTab={handleTabChange} 
         serverOnline={serverOnline}
         activeModel={activeModel}
         models={models}
@@ -159,61 +163,63 @@ export default function App() {
           onClearBatch={() => setBatchData(null)}
         />
 
-        {/* Full-Screen Main Content Body with Balanced Padding */}
-        <main className="app-container">
-          {activeTab === 'live' && (
-            <LiveAnalysisTab
-              models={models}
-              presets={presets}
-              onScan={handleScan}
-              onClearResult={() => setScanResult(null)}
-              loading={scanLoading}
-              result={scanResult}
-              activeModel={activeModel}
-              setActiveModel={setActiveModel}
-            />
-          )}
+        {/* Dedicated Main Content Column with Full-Height Stretch & Pinned Footer */}
+        <div className="app-main-column">
+          <main className="app-container">
+            {activeTab === 'live' && (
+              <LiveAnalysisTab
+                models={models}
+                presets={presets}
+                onScan={handleScan}
+                onClearResult={() => setScanResult(null)}
+                loading={scanLoading}
+                result={scanResult}
+                activeModel={activeModel}
+                setActiveModel={setActiveModel}
+              />
+            )}
 
-          {activeTab === 'batch' && (
-            <BatchAnalyticsTab
-              models={models}
-              activeModel={activeModel}
-              setActiveModel={setActiveModel}
-              batchData={batchData}
-              setBatchData={setBatchData}
-              loading={batchLoading}
-              setLoading={setBatchLoading}
-            />
-          )}
+            {activeTab === 'batch' && (
+              <BatchAnalyticsTab
+                models={models}
+                activeModel={activeModel}
+                setActiveModel={setActiveModel}
+                batchData={batchData}
+                setBatchData={setBatchData}
+                loading={batchLoading}
+                setLoading={setBatchLoading}
+              />
+            )}
 
-          {activeTab === 'models' && (
-            <ModelHubTab
-              models={models}
-            />
-          )}
+            {activeTab === 'models' && (
+              <ModelHubTab
+                models={models}
+              />
+            )}
 
-          {activeTab === 'api' && (
-            <ApiDocsTab />
-          )}
-        </main>
-      </div>
+            {activeTab === 'api' && (
+              <ApiDocsTab />
+            )}
+          </main>
 
-      {/* Edge-to-Edge System Footer */}
-      <footer className="app-footer">
-        <div className="footer-content">
-          <div className="footer-left">
-            <span className="footer-brand">FraudSpotter Enterprise AI</span>
-            <span className="footer-sep">·</span>
-            <span className="footer-desc">
-              Transformers for Veracity & Disinformation Intelligence
-            </span>
-          </div>
+          {/* Edge-to-Edge System Footer */}
+          <footer className="app-footer">
+            <div className="footer-content">
+              <div className="footer-left">
+                <span className="footer-brand">FraudSpotter Enterprise AI</span>
+                <span className="footer-sep">·</span>
+                <span className="footer-desc">
+                  Transformers for Veracity & Disinformation Intelligence
+                </span>
+              </div>
 
-          <div className="footer-right font-mono">
-            <span>PyTorch 2.0 · HuggingFace Transformers · SHAP Kernel · React 19</span>
-          </div>
+              <div className="footer-right font-mono">
+                <span>PyTorch 2.0 · HuggingFace Transformers · SHAP Kernel · React 19</span>
+              </div>
+            </div>
+          </footer>
         </div>
-      </footer>
+      </div>
     </div>
   );
 }

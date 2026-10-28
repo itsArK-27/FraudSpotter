@@ -260,18 +260,25 @@ export default function VerticalNavbar({
     }
 
     const handleScroll = () => {
-      const scrollPosition = window.scrollY + 160;
+      const threshold = 180;
+      let matchedId = null;
 
       for (let i = sections.length - 1; i >= 0; i--) {
         const sec = sections[i];
         const el = document.getElementById(sec.id);
         if (el) {
-          const top = el.offsetTop;
-          if (scrollPosition >= top) {
-            setActiveSectionId(sec.id);
+          const rect = el.getBoundingClientRect();
+          if (rect.top <= threshold) {
+            matchedId = sec.id;
             break;
           }
         }
+      }
+
+      if (matchedId) {
+        setActiveSectionId(matchedId);
+      } else if (sections[0]) {
+        setActiveSectionId(sections[0].id);
       }
     };
 
@@ -279,7 +286,7 @@ export default function VerticalNavbar({
     handleScroll();
 
     return () => window.removeEventListener('scroll', handleScroll);
-  }, [sections, activeSectionId]);
+  }, [sections]);
 
   // Smooth scroll to section
   const handleScrollTo = (sectionId) => {

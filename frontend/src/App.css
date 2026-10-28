@@ -1201,6 +1201,15 @@
   align-items: stretch;
 }
 
+.app-main-column {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+}
+
 .app-container {
   width: 100%;
   min-width: 0;
@@ -2927,6 +2936,11 @@
   color: var(--text-muted);
   gap: 1.5rem;
   flex-wrap: wrap;
+  transition: padding 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.vnav-is-expanded .footer-content {
+  padding: 1.25rem 2.8rem;
 }
 
 .footer-left {
