@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Code2, Terminal, Copy, Check, ExternalLink, Sparkles } from 'lucide-react';
+import { Code2, Terminal, Copy, Check } from 'lucide-react';
 
 export default function ApiDocsTab() {
   const [copiedKey, setCopiedKey] = useState(null);

@@ -2,14 +2,9 @@ import React, { useState } from 'react';
 import { 
   Cpu, 
   BarChart2, 
-  Layers, 
-  Zap, 
-  Award, 
-  CheckCircle2, 
-  ExternalLink, 
+  CheckCircle2,
   Maximize2, 
   X,
-  Sparkles,
   GitCommit
 } from 'lucide-react';
 

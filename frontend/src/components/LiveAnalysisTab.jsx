@@ -398,28 +398,7 @@ export default function LiveAnalysisTab({
             </div>
           )}
         </section>
-      ) : (
-        <section className="glass-panel ready-state-card animate-fade-in">
-          <div className="ready-icon-halo">
-            <ShieldCheck size={32} />
-          </div>
-          <h3 className="ready-title">Awaiting News Headline for Verification</h3>
-          <p className="ready-desc">
-            Type or paste a claim into the scanner above and click <strong>Scan Veracity Now</strong>, or select any of the 1-click test scenarios to evaluate credibility in real time.
-          </p>
-          <div className="ready-features-row">
-            <span className="ready-feature-item">
-              <Zap size={13} className="text-indigo" /> Sub-50ms Inference
-            </span>
-            <span className="ready-feature-item">
-              <Sparkles size={13} className="text-indigo" /> Word-Level Attributions
-            </span>
-            <span className="ready-feature-item">
-              <Cpu size={13} className="text-indigo" /> Multi-Model Architecture
-            </span>
-          </div>
-        </section>
-      )}
+      ) : null}
     </div>
   );
 }

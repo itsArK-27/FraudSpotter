@@ -15,6 +15,35 @@ export default function App() {
   const [scanResult, setScanResult] = useState(null);
   const [scanLoading, setScanLoading] = useState(false);
 
+  // Navigation Bar Collapse & Booting State
+  // "When the page loads, nav bar is closed but opens in a sec to act as booting up animation. It should feel smooth."
+  const [isNavCollapsed, setIsNavCollapsed] = useState(true);
+  const [isBooting, setIsBooting] = useState(true);
+
+  useEffect(() => {
+    const bootTimer = setTimeout(() => {
+      setIsNavCollapsed(false);
+      setIsBooting(false);
+    }, 900); // Opens smoothly after ~1s boot
+
+    return () => clearTimeout(bootTimer);
+  }, []);
+
+  // Keyboard shortcut listener (Alt+N to toggle collapse, Esc to expand)
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      const isInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+      if (!isInput) {
+        if ((e.altKey && e.key.toLowerCase() === 'n') || (e.key === 'Escape' && isNavCollapsed)) {
+          e.preventDefault();
+          setIsNavCollapsed((prev) => !prev);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isNavCollapsed]);
+
   // Fetch initial system data
   useEffect(() => {
     async function init() {
@@ -77,7 +106,7 @@ export default function App() {
   };
 
   return (
-    <div className="fraudspotter-app">
+    <div className={`fraudspotter-app ${isNavCollapsed ? 'nav-is-collapsed' : 'nav-is-expanded'} ${isBooting ? 'is-booting' : ''}`}>
       {/* Top Full-Width Navigation */}
       <Navbar 
         activeTab={activeTab} 
@@ -85,6 +114,9 @@ export default function App() {
         serverOnline={serverOnline}
         activeModel={activeModel}
         models={models}
+        isCollapsed={isNavCollapsed}
+        setIsCollapsed={setIsNavCollapsed}
+        isBooting={isBooting}
       />
 
       {/* Full-Screen Main Content Body with Balanced Padding */}

@@ -4,13 +4,11 @@ import {
   Upload, 
   FileSpreadsheet, 
   Download, 
-  Filter, 
   Search, 
   AlertTriangle, 
   ShieldCheck, 
   Zap, 
-  CheckCircle,
-  FileCheck2,
+  FileCheck2, 
   Sparkles
 } from 'lucide-react';
 
