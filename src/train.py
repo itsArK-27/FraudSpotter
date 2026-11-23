@@ -2,18 +2,22 @@
 FraudSpotter — Transformer Fine-Tuning Pipeline
 ================================================
 Fine-tunes BERT and DistilBERT for binary fake-news classification.
-Supports HuggingFace Trainer API with full logging, checkpointing,
-and class-weight balancing.
+Native PyTorch pipeline optimized for Windows CUDA execution with bounded memory.
 
 Usage:
-    python src/train.py --model bert     --dataset kaggle
     python src/train.py --model distilbert --dataset kaggle
+    python src/train.py --model bert       --dataset kaggle
     python src/train.py --model distilbert --dataset liar
 """
 
+import os
+os.environ["OPENBLAS_NUM_THREADS"] = "2"
+os.environ["OMP_NUM_THREADS"] = "2"
+os.environ["MKL_NUM_THREADS"] = "2"
+
 import argparse
 import logging
-import os
+import time
 import yaml
 import numpy as np
 import pandas as pd
@@ -21,14 +25,11 @@ from pathlib import Path
 
 import torch
 from torch import nn
-from datasets import Dataset, DatasetDict
+from torch.utils.data import DataLoader, TensorDataset
 from transformers import (
     AutoTokenizer,
     AutoModelForSequenceClassification,
-    TrainingArguments,
-    Trainer,
-    DataCollatorWithPadding,
-    EarlyStoppingCallback,
+    get_linear_schedule_with_warmup,
 )
 from sklearn.utils.class_weight import compute_class_weight
 from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score
@@ -44,101 +45,94 @@ def load_config(path: str = "config.yaml") -> dict:
         return yaml.safe_load(f)
 
 
-def load_csv_splits(processed_dir: str, dataset: str) -> DatasetDict:
+def load_csv_splits(processed_dir: str, dataset: str) -> dict:
     base = Path(processed_dir) / dataset
     splits = {}
     for split in ["train", "val", "test"]:
         df = pd.read_csv(base / f"{split}.csv")
-        splits[split] = Dataset.from_pandas(df[["text", "label"]])
-    return DatasetDict(splits)
+        splits[split] = {
+            "text": df["text"].astype(str).tolist(),
+            "label": df["label"].astype(int).tolist(),
+        }
+    return splits
 
 
-# ─── Tokenisation ────────────────────────────────────────────────────────────
+def make_data_loader(split_data: dict, tokenizer, max_length: int, batch_size: int, shuffle: bool = False):
+    enc = tokenizer(
+        split_data["text"],
+        truncation=True,
+        max_length=max_length,
+        padding=True,
+        return_tensors="pt",
+    )
+    dataset = TensorDataset(
+        enc["input_ids"],
+        enc["attention_mask"],
+        torch.tensor(split_data["label"], dtype=torch.long),
+    )
+    return DataLoader(dataset, batch_size=batch_size, shuffle=shuffle)
 
-def make_tokenise_fn(tokenizer, max_length: int):
-    def tokenise(batch):
-        return tokenizer(
-            batch["text"],
-            truncation=True,
-            max_length=max_length,
-            padding=False,           # dynamic padding via DataCollator
-        )
-    return tokenise
 
+def evaluate_loader(model, loader, device):
+    model.eval()
+    total_loss = 0.0
+    all_preds = []
+    all_labels = []
 
-# ─── Metrics ─────────────────────────────────────────────────────────────────
+    with torch.no_grad():
+        for b_ids, b_mask, b_labels in loader:
+            b_ids = b_ids.to(device)
+            b_mask = b_mask.to(device)
+            b_labels = b_labels.to(device)
 
-def compute_metrics(eval_pred):
-    logits, labels = eval_pred
-    predictions = np.argmax(logits, axis=-1)
-    return {
-        "accuracy":  accuracy_score(labels, predictions),
-        "f1":        f1_score(labels, predictions, average="binary"),
-        "precision": precision_score(labels, predictions, average="binary", zero_division=0),
-        "recall":    recall_score(labels, predictions, average="binary", zero_division=0),
+            out = model(input_ids=b_ids, attention_mask=b_mask, labels=b_labels)
+            total_loss += out.loss.item() * len(b_labels)
+
+            preds = torch.argmax(out.logits, dim=-1).cpu().numpy()
+            all_preds.extend(preds)
+            all_labels.extend(b_labels.cpu().numpy())
+
+    all_preds = np.array(all_preds)
+    all_labels = np.array(all_labels)
+
+    metrics = {
+        "loss": float(total_loss / max(1, len(all_labels))),
+        "accuracy": float(accuracy_score(all_labels, all_preds)),
+        "f1": float(f1_score(all_labels, all_preds, average="binary")),
+        "precision": float(precision_score(all_labels, all_preds, average="binary", zero_division=0)),
+        "recall": float(recall_score(all_labels, all_preds, average="binary", zero_division=0)),
     }
-
-
-# ─── Class-Weighted Trainer ──────────────────────────────────────────────────
-
-class WeightedLossTrainer(Trainer):
-    """Trainer subclass that applies class-weights to the cross-entropy loss."""
-
-    def __init__(self, class_weights: torch.Tensor, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.class_weights = class_weights
-
-    def compute_loss(self, model, inputs, return_outputs=False, **kwargs):
-        labels = inputs.pop("labels")
-        outputs = model(**inputs)
-        logits = outputs.logits
-        loss_fn = nn.CrossEntropyLoss(
-            weight=self.class_weights.to(logits.device)
-        )
-        loss = loss_fn(logits, labels)
-        return (loss, outputs) if return_outputs else loss
+    return metrics
 
 
 # ─── Training Function ────────────────────────────────────────────────────────
 
 def train(model_key: str, dataset_name: str, cfg: dict):
-    """
-    Full fine-tuning pipeline for a given model and dataset.
+    data_cfg = cfg["data"]
+    model_cfg = cfg["models"][model_key]
+    train_cfg = cfg["training"]
+    outputs_cfg = cfg["outputs"]
 
-    Args:
-        model_key:    "bert" or "distilbert"
-        dataset_name: "kaggle" or "liar"
-        cfg:          Loaded config dict
-    """
-    data_cfg     = cfg["data"]
-    model_cfg    = cfg["models"][model_key]
-    train_cfg    = cfg["training"]
-    outputs_cfg  = cfg["outputs"]
-
-    model_name   = model_cfg["name"]
-    output_dir   = Path(model_cfg["output_dir"]) / dataset_name
+    model_name = model_cfg["name"]
+    output_dir = Path(model_cfg["output_dir"]) / dataset_name
     output_dir.mkdir(parents=True, exist_ok=True)
-    results_dir  = Path(outputs_cfg["results_dir"])
+    results_dir = Path(outputs_cfg["results_dir"])
     results_dir.mkdir(parents=True, exist_ok=True)
 
-    logger.info(f"=== Training {model_name} on {dataset_name} ===")
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    logger.info(f"=== Training {model_name} on {dataset_name} using device: {device} ===")
 
     # ── Load Data ──────────────────────────────
-    raw_ds = load_csv_splits(data_cfg["processed_dir"], dataset_name)
-
-    # ── Tokeniser ─────────────────────────────
+    splits = load_csv_splits(data_cfg["processed_dir"], dataset_name)
     tokenizer = AutoTokenizer.from_pretrained(model_name)
-    tokenise_fn = make_tokenise_fn(tokenizer, max_length=data_cfg["max_length"])
-    tokenised_ds = raw_ds.map(tokenise_fn, batched=True, remove_columns=["text"])
-    tokenised_ds = tokenised_ds.rename_column("label", "labels")
-    tokenised_ds.set_format("torch")
+    max_length = data_cfg.get("max_length", 64)
+    batch_size = train_cfg.get("batch_size", 16)
+    eval_batch_size = train_cfg.get("eval_batch_size", 32)
 
-    # ── Class Weights ──────────────────────────
-    train_labels = raw_ds["train"]["label"]
-    classes = np.unique(train_labels)
-    weights = compute_class_weight("balanced", classes=classes, y=train_labels)
-    class_weights = torch.tensor(weights, dtype=torch.float)
-    logger.info(f"Class weights: {dict(zip(classes, weights.round(3)))}")
+    logger.info(f"Building DataLoaders (Train: {len(splits['train']['label'])}, Val: {len(splits['val']['label'])}, Test: {len(splits['test']['label'])})...")
+    train_loader = make_data_loader(splits["train"], tokenizer, max_length, batch_size=batch_size, shuffle=True)
+    val_loader = make_data_loader(splits["val"], tokenizer, max_length, batch_size=eval_batch_size, shuffle=False)
+    test_loader = make_data_loader(splits["test"], tokenizer, max_length, batch_size=eval_batch_size, shuffle=False)
 
     # ── Model ──────────────────────────────────
     model = AutoModelForSequenceClassification.from_pretrained(
@@ -146,70 +140,81 @@ def train(model_key: str, dataset_name: str, cfg: dict):
         num_labels=2,
         id2label={0: "FAKE", 1: "REAL"},
         label2id={"FAKE": 0, "REAL": 1},
+    ).to(device)
+
+    # ── Optimizer & Scheduler ──────────────────
+    decay_params = [p for n, p in model.named_parameters() if not any(nd in n for nd in ["bias", "LayerNorm.weight"]) and p.requires_grad]
+    no_decay_params = [p for n, p in model.named_parameters() if any(nd in n for nd in ["bias", "LayerNorm.weight"]) and p.requires_grad]
+    optimizer = torch.optim.AdamW(
+        [
+            {"params": decay_params, "weight_decay": train_cfg.get("weight_decay", 0.01)},
+            {"params": no_decay_params, "weight_decay": 0.0},
+        ],
+        lr=float(train_cfg.get("learning_rate", 2e-5)),
+        foreach=False,
     )
 
-    # ── Training Arguments ─────────────────────
-    # Compute warmup_steps from ratio (warmup_ratio removed in transformers 5.x)
-    steps_per_epoch = len(tokenised_ds["train"]) // (
-        train_cfg["batch_size"] * train_cfg["gradient_accumulation_steps"]
-    )
-    warmup_steps = int(train_cfg["warmup_ratio"] * steps_per_epoch * train_cfg["epochs"])
+    epochs = train_cfg.get("epochs", 2)
+    total_steps = len(train_loader) * epochs
+    warmup_steps = int(train_cfg.get("warmup_ratio", 0.1) * total_steps)
+    scheduler = get_linear_schedule_with_warmup(optimizer, num_warmup_steps=warmup_steps, num_training_steps=total_steps)
 
-    training_args = TrainingArguments(
-        output_dir=str(output_dir),
-        num_train_epochs=train_cfg["epochs"],
-        per_device_train_batch_size=train_cfg["batch_size"],
-        per_device_eval_batch_size=train_cfg["eval_batch_size"],
-        learning_rate=train_cfg["learning_rate"],
-        weight_decay=train_cfg["weight_decay"],
-        warmup_steps=warmup_steps,
-        fp16=train_cfg["fp16"] and torch.cuda.is_available(),
-        gradient_accumulation_steps=train_cfg["gradient_accumulation_steps"],
-        eval_strategy="epoch",       # renamed from evaluation_strategy in transformers 5.x
-        save_strategy="epoch",
-        save_total_limit=train_cfg["save_total_limit"],
-        load_best_model_at_end=train_cfg["load_best_model_at_end"],
-        metric_for_best_model=train_cfg["metric_for_best_model"],
-        greater_is_better=True,
-        logging_steps=50,
-        report_to="none",           # set "tensorboard" if desired
-        seed=data_cfg["seed"],
-    )
+    best_val_f1 = -1.0
+    best_model_dir = output_dir / "best_model"
 
-    data_collator = DataCollatorWithPadding(tokenizer=tokenizer)
+    # ── Training Loop ──────────────────────────
+    logger.info(f"Starting training: {epochs} epochs, {len(train_loader)} batches/epoch, total {total_steps} steps")
 
-    # ── Trainer ────────────────────────────────
-    trainer = WeightedLossTrainer(
-        class_weights=class_weights,
-        model=model,
-        args=training_args,
-        train_dataset=tokenised_ds["train"],
-        eval_dataset=tokenised_ds["val"],
-        processing_class=tokenizer,
-        data_collator=data_collator,
-        compute_metrics=compute_metrics,
-        callbacks=[EarlyStoppingCallback(early_stopping_patience=2)],
-    )
+    for epoch in range(epochs):
+        model.train()
+        total_loss = 0.0
+        t0 = time.time()
 
-    trainer.train()
+        for step, (b_ids, b_mask, b_labels) in enumerate(train_loader):
+            b_ids = b_ids.to(device)
+            b_mask = b_mask.to(device)
+            b_labels = b_labels.to(device)
+
+            optimizer.zero_grad(set_to_none=True)
+            out = model(input_ids=b_ids, attention_mask=b_mask, labels=b_labels)
+            loss = out.loss
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+            optimizer.step()
+            scheduler.step()
+
+            total_loss += loss.item()
+            if (step + 1) % 250 == 0 or (step + 1) == len(train_loader):
+                avg_loss = total_loss / (step + 1)
+                logger.info(f"Epoch {epoch+1}/{epochs} | Step {step+1}/{len(train_loader)} | Batch Loss: {loss.item():.4f} | Avg Loss: {avg_loss:.4f}")
+
+        elapsed = time.time() - t0
+        logger.info(f"Epoch {epoch+1} finished in {elapsed:.1f}s. Evaluating on validation set...")
+
+        val_metrics = evaluate_loader(model, val_loader, device)
+        logger.info(
+            f"Epoch {epoch+1} Val -> Accuracy: {val_metrics['accuracy']:.4f} | F1: {val_metrics['f1']:.4f} | "
+            f"Precision: {val_metrics['precision']:.4f} | Recall: {val_metrics['recall']:.4f} | Loss: {val_metrics['loss']:.4f}"
+        )
+
+        if val_metrics["f1"] > best_val_f1:
+            best_val_f1 = val_metrics["f1"]
+            logger.info(f">> New best model saved to {best_model_dir} (Val F1: {best_val_f1:.4f})")
+            model.save_pretrained(str(best_model_dir))
+            tokenizer.save_pretrained(str(best_model_dir))
 
     # ── Evaluate on Test Set ───────────────────
-    logger.info("Evaluating on test set ...")
-    test_results = trainer.evaluate(tokenised_ds["test"])
-    logger.info(f"Test results: {test_results}")
+    logger.info(f"Loading best checkpoint from {best_model_dir} for test evaluation...")
+    best_model = AutoModelForSequenceClassification.from_pretrained(str(best_model_dir)).to(device)
+    test_metrics = evaluate_loader(best_model, test_loader, device)
+    logger.info(f"=== Final Test Results ===\n{test_metrics}")
 
-    # Save results
     result_file = results_dir / f"{model_key}_{dataset_name}_results.yaml"
     with open(result_file, "w") as f:
-        yaml.dump({"model": model_name, "dataset": dataset_name, **test_results}, f)
+        yaml.dump({"model": model_name, "dataset": dataset_name, **test_metrics}, f)
+    logger.info(f"Saved test results to {result_file}")
 
-    # Save model & tokenizer
-    best_model_dir = output_dir / "best_model"
-    trainer.save_model(str(best_model_dir))
-    tokenizer.save_pretrained(str(best_model_dir))
-    logger.info(f"Best model saved to {best_model_dir}")
-
-    return test_results
+    return test_metrics
 
 
 # ─── CLI ──────────────────────────────────────────────────────────────────────

@@ -22,8 +22,8 @@ models:
 
 # ─── Training ────────────────────────────────────────────────────────────────
 training:
-  epochs: 3
-  batch_size: 32
+  epochs: 2
+  batch_size: 16
   eval_batch_size: 32
   learning_rate: 2.0e-5
   weight_decay: 0.01
