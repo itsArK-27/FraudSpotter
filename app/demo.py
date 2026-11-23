@@ -42,7 +42,7 @@ PIPELINES: Dict[str, any] = {}  # Lazy-loaded model cache: key -> pipeline
 AVAILABLE_MODELS: Dict[str, bool] = {}
 
 MODEL_DISPLAY_NAMES = {
-    "distilbert_kaggle": "DistilBERT (Kaggle) — ⚡ Recommended (99.98% Acc · Fast)",
+    "distilbert_kaggle": "DistilBERT (Kaggle) — ⚡ Recommended (98.35% Acc · Fast)",
     "bert_kaggle":       "BERT (Kaggle) — 🧠 High Capacity (99.97% Acc · 110M Params)",
     "distilbert_liar":   "DistilBERT (LIAR) — 🏛️ Political Statements (63.1% Acc)",
     "bert_liar":         "BERT (LIAR) — 🏛️ Political Context (63.4% Acc)",

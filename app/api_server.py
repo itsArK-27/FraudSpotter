@@ -91,8 +91,8 @@ def get_models():
             "tag": "RECOMMENDED",
             "architecture": "DistilBERT (6 layers, 768 hidden, 66M params)",
             "dataset": "Kaggle Wire News (44k+ articles)",
-            "accuracy": "99.98%",
-            "f1_score": "0.9998",
+            "accuracy": "98.35%",
+            "f1_score": "0.9828",
             "avg_latency": "3.8 ms",
             "available": demo.AVAILABLE_MODELS.get("distilbert_kaggle", False),
             "description": "6-layer distilled transformer. 40% parameter reduction, 2x inference throughput with near-lossless Kaggle accuracy."
