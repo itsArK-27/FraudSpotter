@@ -26,6 +26,8 @@ def clean_text(text: str) -> str:
     if not isinstance(text, str):
         return ""
     text = text.lower()
+    text = re.sub(r"^[a-z\s,/]+\s*\((reuters|ap|afp|bloomberg|xinhua|upi|dpa)\)\s*[-–—:]?\s*", " ", text)
+    text = re.sub(r"\b(reuters|afp)\b", " ", text)
     text = re.sub(r"http\S+|www\S+", " ", text)
     text = re.sub(r"<[^>]+>", " ", text)
     text = re.sub(r"[^a-z0-9\s'\-]", " ", text)

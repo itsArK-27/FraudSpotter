@@ -289,7 +289,7 @@ def fast_heuristic_salience(text: str) -> Tuple[list, np.ndarray]:
         return [], np.zeros(0)
 
     # Heuristic anchors matching trained vocabulary patterns
-    real_anchors = {"reuters", "washington", "london", "official", "announced", "reported", "spokesman", "tuesday", "wednesday", "thursday", "friday", "monday", "percent", "bureau", "statistics", "department", "agency", "senate", "federal", "reserve"}
+    real_anchors = {"washington", "london", "official", "announced", "reported", "spokesman", "tuesday", "wednesday", "thursday", "friday", "monday", "percent", "bureau", "statistics", "department", "agency", "senate", "federal", "reserve"}
     fake_anchors = {"breaking", "exposed", "secret", "shocking", "insiders", "whistleblower", "destroy", "unstoppable", "alien", "technology", "pharma", "cure", "outrage", "won't", "believe", "leaked", "coverup", "scandal"}
 
     vals = []

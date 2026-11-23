@@ -26,12 +26,15 @@ def clean_text(text: str) -> str:
     """
     Basic text normalization:
       - Lowercase
+      - Strip news agency wire/dateline patterns (removes wire leakage)
       - Remove URLs, HTML tags, special characters
       - Collapse whitespace
     """
     if not isinstance(text, str):
         return ""
     text = text.lower()
+    text = re.sub(r"^[a-z\s,/]+\s*\((reuters|ap|afp|bloomberg|xinhua|upi|dpa)\)\s*[-–—:]?\s*", " ", text)
+    text = re.sub(r"\b(reuters|afp)\b", " ", text)
     text = re.sub(r"http\S+|www\S+", " ", text)           # URLs
     text = re.sub(r"<[^>]+>", " ", text)                   # HTML tags
     text = re.sub(r"[^a-z0-9\s\'\-]", " ", text)           # special chars
@@ -73,8 +76,8 @@ def load_kaggle_dataset(raw_dir: str) -> pd.DataFrame:
 
     df = pd.concat([df_true, df_fake], ignore_index=True)
 
-    # Use title (headline) + first 200 chars of text for classification
-    df["text"] = (df["title"].fillna("") + " " + df["text"].fillna("").str[:200])
+    # Use title (headline) only for classification to prevent Reuters dateline leak
+    df["text"] = df["title"].fillna("")
     df = df[["text", "label"]].dropna()
     logger.info(f"Kaggle dataset: {len(df)} samples | Real={df.label.sum()} | Fake={(df.label==0).sum()}")
     return df

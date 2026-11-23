@@ -6,7 +6,7 @@ data:
   liar_dataset: "liar"                  # HuggingFace datasets hub
   raw_dir: "data/raw"
   processed_dir: "data/processed"
-  max_length: 128                        # token truncation length
+  max_length: 64                        # token truncation length
   test_size: 0.15
   val_size: 0.15
   seed: 42
@@ -22,14 +22,15 @@ models:
 
 # ─── Training ────────────────────────────────────────────────────────────────
 training:
-  epochs: 4
-  batch_size: 16
+  epochs: 3
+  batch_size: 32
   eval_batch_size: 32
   learning_rate: 2.0e-5
   weight_decay: 0.01
   warmup_ratio: 0.1
-  fp16: true                             # mixed precision (set false if no GPU)
-  gradient_accumulation_steps: 2
+  bf16: false
+  fp16: false
+  gradient_accumulation_steps: 1
   save_total_limit: 2
   load_best_model_at_end: true
   metric_for_best_model: "f1"
