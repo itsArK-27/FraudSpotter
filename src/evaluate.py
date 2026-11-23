@@ -13,6 +13,11 @@ Usage:
     python src/evaluate.py --compare   # generates comparison table
 """
 
+import os
+os.environ["OPENBLAS_NUM_THREADS"] = "2"
+os.environ["OMP_NUM_THREADS"] = "2"
+os.environ["MKL_NUM_THREADS"] = "2"
+
 import argparse
 import logging
 import yaml
@@ -46,7 +51,7 @@ def load_config(path: str = "config.yaml") -> dict:
 
 # ─── Inference ────────────────────────────────────────────────────────────────
 
-def predict(model_dir: str, texts: list[str], max_length: int, batch_size: int = 32):
+def predict(model_dir: str, texts: list[str], max_length: int, batch_size: int = 16):
     """
     Run inference on a list of texts.
 
