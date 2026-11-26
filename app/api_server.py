@@ -28,7 +28,15 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.utils import load_config, clean_text
+from src import groq_service
 import app.demo as demo
+
+# Load .env for GROQ_API_KEY (and Kaggle creds)
+try:
+    from dotenv import load_dotenv
+    load_dotenv(str(PROJECT_ROOT / ".env"))
+except ImportError:
+    pass
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("fraudspotter.api")
@@ -59,6 +67,14 @@ class PredictionRequest(BaseModel):
     text: str
     model_key: str = "distilbert_kaggle"
     run_shap: bool = False
+    run_ai_analysis: bool = False
+
+
+class AIAnalysisRequest(BaseModel):
+    text: str
+    model_prediction: str = ""
+    model_confidence: float = 0.0
+    model_key: str = ""
 
 class PresetItem(BaseModel):
     id: int
@@ -77,6 +93,7 @@ def health_check():
         "service": "FraudSpotter Enterprise AI",
         "version": "2.0.0",
         "models_available": demo.AVAILABLE_MODELS,
+        "ai_analysis_available": groq_service.is_available(),
     }
 
 
@@ -212,6 +229,19 @@ def predict_headline(payload: PredictionRequest):
                     "direction": "REAL" if val > 0 else "FAKE",
                 })
 
+    # 3. Optional AI analysis via Groq
+    ai_analysis = None
+    if payload.run_ai_analysis and groq_service.is_available():
+        try:
+            ai_analysis = groq_service.analyze_headline(
+                text=text,
+                model_prediction=label,
+                model_confidence=confidence,
+                model_key=model_key,
+            )
+        except Exception as e:
+            logger.warning(f"AI analysis failed: {e}")
+
     return {
         "text": text,
         "model_key": model_key,
@@ -227,6 +257,49 @@ def predict_headline(payload: PredictionRequest):
         "values": values,
         "is_shap": is_shap,
         "top_predictors": top_predictors,
+        "ai_analysis": ai_analysis,
+    }
+
+
+@app.post("/api/ai-analyze")
+def ai_analyze_headline(payload: AIAnalysisRequest):
+    """
+    Standalone endpoint for AI-powered analysis via Groq LLM.
+    Can be called independently after getting a prediction result.
+    """
+    if not groq_service.is_available():
+        raise HTTPException(
+            status_code=503,
+            detail="AI analysis unavailable. Set GROQ_API_KEY in .env file.",
+        )
+
+    text = payload.text.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Text cannot be empty.")
+
+    try:
+        analysis = groq_service.analyze_headline(
+            text=text,
+            model_prediction=payload.model_prediction,
+            model_confidence=payload.model_confidence,
+            model_key=payload.model_key,
+        )
+        if analysis is None:
+            raise HTTPException(status_code=500, detail="AI analysis returned no result.")
+        return {"ai_analysis": analysis}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"AI analysis endpoint error: {e}")
+        raise HTTPException(status_code=500, detail=f"AI analysis failed: {str(e)}")
+
+
+@app.get("/api/ai-status")
+def ai_status():
+    """Check if AI analysis (Groq) is available."""
+    return {
+        "available": groq_service.is_available(),
+        "provider": "groq",
     }
 
 

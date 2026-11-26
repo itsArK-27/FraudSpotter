@@ -8,7 +8,13 @@ import {
   RotateCcw, 
   Cpu, 
   BarChart3,
-  Info
+  Info,
+  Brain,
+  Eye,
+  Flag,
+  CheckCircle,
+  XCircle,
+  Loader
 } from 'lucide-react';
 
 export default function LiveAnalysisTab({ 
@@ -19,7 +25,11 @@ export default function LiveAnalysisTab({
   loading, 
   result, 
   activeModel, 
-  setActiveModel 
+  setActiveModel,
+  aiAnalysis,
+  aiLoading,
+  aiAvailable,
+  onAiAnalyze
 }) {
   const [inputText, setInputText] = useState("");
   const [runShap, setRunShap] = useState(false);
@@ -395,6 +405,159 @@ export default function LiveAnalysisTab({
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {/* ═══ AI Analysis Section (Groq-Powered) ═══ */}
+          {aiAvailable && (
+            <div className="ai-analysis-section" id="section-live-ai">
+              {!aiAnalysis && !aiLoading && (
+                <button 
+                  type="button"
+                  onClick={onAiAnalyze}
+                  className="btn-ai-analyze"
+                  disabled={!result}
+                >
+                  <Brain size={18} />
+                  <span>Run Deep AI Analysis</span>
+                  <span className="ai-badge">LLM-Powered</span>
+                </button>
+              )}
+
+              {aiLoading && (
+                <div className="ai-loading-state">
+                  <div className="ai-loading-header">
+                    <Loader size={20} className="spinning-icon" />
+                    <span>Running deep contextual AI analysis...</span>
+                  </div>
+                  <div className="scanning-track">
+                    <div className="scanning-beam"></div>
+                  </div>
+                </div>
+              )}
+
+              {aiAnalysis && !aiLoading && (
+                <div className="ai-analysis-card">
+                  <div className="ai-card-header">
+                    <div className="ai-header-left">
+                      <Brain size={20} className="ai-icon" />
+                      <div>
+                        <h3 className="ai-card-title">Deep AI Credibility Analysis</h3>
+                        <span className="ai-card-subtitle">
+                          Advanced contextual reasoning & manipulation detection
+                        </span>
+                      </div>
+                    </div>
+                    <div className="ai-header-right">
+                      <span className={`ai-verdict-pill ${
+                        aiAnalysis.ai_verdict === 'LIKELY REAL' ? 'verdict-real' :
+                        aiAnalysis.ai_verdict === 'LIKELY FAKE' ? 'verdict-fake' : 'verdict-uncertain'
+                      }`}>
+                        {aiAnalysis.ai_verdict === 'LIKELY REAL' ? <CheckCircle size={14} /> :
+                         aiAnalysis.ai_verdict === 'LIKELY FAKE' ? <XCircle size={14} /> :
+                         <Eye size={14} />}
+                        {aiAnalysis.ai_verdict}
+                      </span>
+                      {aiAnalysis._meta?.latency_ms && (
+                        <span className="ai-latency-pill">
+                          ⚡ {aiAnalysis._meta.latency_ms}ms
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Risk Summary */}
+                  <div className="ai-risk-summary">
+                    <p>{aiAnalysis.risk_summary}</p>
+                  </div>
+
+                  {/* Analysis Grid */}
+                  <div className="ai-grid">
+                    {/* Language Tone */}
+                    <div className="ai-grid-cell">
+                      <span className="ai-cell-label">Language Tone</span>
+                      <span className={`ai-cell-value tone-${(aiAnalysis.language_tone || '').toLowerCase()}`}>
+                        {aiAnalysis.language_tone || 'N/A'}
+                      </span>
+                    </div>
+
+                    {/* Source Quality */}
+                    <div className="ai-grid-cell">
+                      <span className="ai-cell-label">Source Quality</span>
+                      <span className={`ai-cell-value quality-${(aiAnalysis.source_quality || '').toLowerCase()}`}>
+                        {aiAnalysis.source_quality || 'N/A'}
+                      </span>
+                    </div>
+
+                    {/* Confidence Reasoning */}
+                    <div className="ai-grid-cell ai-cell-wide">
+                      <span className="ai-cell-label">Confidence Reasoning</span>
+                      <span className="ai-cell-value">{aiAnalysis.confidence_reasoning}</span>
+                    </div>
+                  </div>
+
+                  {/* Red Flags & Trust Signals */}
+                  <div className="ai-signals-row">
+                    {aiAnalysis.key_red_flags?.length > 0 && (
+                      <div className="ai-signal-group signal-red">
+                        <div className="signal-header">
+                          <Flag size={14} />
+                          <span>Red Flags Detected</span>
+                        </div>
+                        <div className="signal-chips">
+                          {aiAnalysis.key_red_flags.map((flag, i) => (
+                            <span key={i} className="signal-chip chip-red">{flag}</span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {aiAnalysis.key_trust_signals?.length > 0 && (
+                      <div className="ai-signal-group signal-green">
+                        <div className="signal-header">
+                          <CheckCircle size={14} />
+                          <span>Trust Signals Found</span>
+                        </div>
+                        <div className="signal-chips">
+                          {aiAnalysis.key_trust_signals.map((sig, i) => (
+                            <span key={i} className="signal-chip chip-green">{sig}</span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Manipulation Techniques */}
+                  {aiAnalysis.manipulation_techniques?.length > 0 && (
+                    <div className="ai-techniques">
+                      <div className="signal-header">
+                        <AlertTriangle size={14} />
+                        <span>Manipulation Techniques Identified</span>
+                      </div>
+                      <div className="signal-chips">
+                        {aiAnalysis.manipulation_techniques.map((tech, i) => (
+                          <span key={i} className="signal-chip chip-amber">{tech}</span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Fact Check Suggestion */}
+                  {aiAnalysis.fact_check_suggestion && (
+                    <div className="ai-fact-check">
+                      <Info size={14} />
+                      <span><strong>Fact-Check Suggestion:</strong> {aiAnalysis.fact_check_suggestion}</span>
+                    </div>
+                  )}
+
+                  {/* Source Reasoning */}
+                  {aiAnalysis.source_reasoning && (
+                    <div className="ai-source-reasoning">
+                      <Eye size={14} />
+                      <span><strong>Source Assessment:</strong> {aiAnalysis.source_reasoning}</span>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </section>

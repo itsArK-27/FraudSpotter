@@ -19,6 +19,9 @@ export default function App() {
   const [serverOnline, setServerOnline] = useState(false);
   const [scanResult, setScanResult] = useState(null);
   const [scanLoading, setScanLoading] = useState(false);
+  const [aiAnalysis, setAiAnalysis] = useState(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiAvailable, setAiAvailable] = useState(false);
 
   // Batch analysis state
   const [batchData, setBatchData] = useState(null);
@@ -91,6 +94,17 @@ export default function App() {
         }
 
         setServerOnline(true);
+        
+        // Check AI analysis availability
+        try {
+          const aiRes = await fetch('/api/ai-status');
+          if (aiRes.ok) {
+            const aiData = await aiRes.json();
+            setAiAvailable(aiData.available || false);
+          }
+        } catch (e) {
+          // AI analysis is optional
+        }
       } catch (err) {
         console.warn("Could not reach backend API server:", err);
         setServerOnline(false);
@@ -105,6 +119,7 @@ export default function App() {
   // Handler for scanning single headline
   const handleScan = async (text, modelKey, runShap) => {
     setScanLoading(true);
+    setAiAnalysis(null);
     try {
       const res = await fetch('/api/predict', {
         method: 'POST',
@@ -113,6 +128,7 @@ export default function App() {
           text,
           model_key: modelKey || activeModel,
           run_shap: runShap,
+          run_ai_analysis: false,
         }),
       });
 
@@ -123,11 +139,47 @@ export default function App() {
 
       const data = await res.json();
       setScanResult(data);
+
+      // If inline AI analysis was returned, use it
+      if (data.ai_analysis) {
+        setAiAnalysis(data.ai_analysis);
+      }
     } catch (err) {
       console.error("Scan error:", err);
       alert("Inference request failed: " + err.message);
     } finally {
       setScanLoading(false);
+    }
+  };
+
+  // Handler for standalone AI analysis (called after prediction)
+  const handleAiAnalyze = async () => {
+    if (!scanResult) return;
+    setAiLoading(true);
+    try {
+      const res = await fetch('/api/ai-analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: scanResult.text,
+          model_prediction: scanResult.label,
+          model_confidence: scanResult.confidence,
+          model_key: scanResult.model_key,
+        }),
+      });
+
+      if (!res.ok) {
+        const errorText = await res.text();
+        throw new Error(errorText || "AI analysis failed");
+      }
+
+      const data = await res.json();
+      setAiAnalysis(data.ai_analysis);
+    } catch (err) {
+      console.error("AI analysis error:", err);
+      alert("AI Analysis failed: " + err.message);
+    } finally {
+      setAiLoading(false);
     }
   };
 
@@ -159,7 +211,7 @@ export default function App() {
           models={models}
           presets={presets}
           activeModel={activeModel}
-          onClearLive={() => setScanResult(null)}
+          onClearLive={() => { setScanResult(null); setAiAnalysis(null); }}
           onClearBatch={() => setBatchData(null)}
         />
 
@@ -171,11 +223,15 @@ export default function App() {
                 models={models}
                 presets={presets}
                 onScan={handleScan}
-                onClearResult={() => setScanResult(null)}
+                onClearResult={() => { setScanResult(null); setAiAnalysis(null); }}
                 loading={scanLoading}
                 result={scanResult}
                 activeModel={activeModel}
                 setActiveModel={setActiveModel}
+                aiAnalysis={aiAnalysis}
+                aiLoading={aiLoading}
+                aiAvailable={aiAvailable}
+                onAiAnalyze={handleAiAnalyze}
               />
             )}
 
