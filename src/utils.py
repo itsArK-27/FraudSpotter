@@ -4,11 +4,16 @@ FraudSpotter — Utility Functions
 Shared helpers used across training, evaluation, and the Gradio demo.
 """
 
+import os
 import re
+import logging
 import yaml
 import torch
 import numpy as np
 from pathlib import Path
+from typing import Optional
+
+logger = logging.getLogger(__name__)
 
 
 # ─── Config ───────────────────────────────────────────────────────────────────
@@ -48,19 +53,80 @@ def get_device() -> torch.device:
 
 # ─── Model Resolution ────────────────────────────────────────────────────────
 
+def get_hf_repo_id(cfg: dict, model_key: str, dataset: str) -> Optional[str]:
+    """
+    Resolve an optional Hugging Face Hub repo ID for the given model and dataset.
+
+    Precedence:
+      1. Env var ``FRAUDSPOTTER_HF_REPO_<MODEL>_<DATASET>``
+         (e.g. ``FRAUDSPOTTER_HF_REPO_DISTILBERT_KAGGLE``)
+      2. Config entry ``cfg["models"][model_key]["hf_repos"][dataset]``
+      3. Env var ``HF_MODEL_NAMESPACE`` or ``cfg["models"]["hf_namespace"]``,
+         producing ``<namespace>/fraudspotter-<model_key>-<dataset>``
+    """
+    env_specific = os.environ.get(
+        f"FRAUDSPOTTER_HF_REPO_{model_key.upper()}_{dataset.upper()}", ""
+    ).strip()
+    if env_specific:
+        return env_specific
+
+    models_cfg = cfg.get("models", {})
+    model_cfg = models_cfg.get(model_key, {})
+    cfg_specific = model_cfg.get("hf_repos", {}).get(dataset, "")
+    if isinstance(cfg_specific, str) and cfg_specific.strip():
+        return cfg_specific.strip()
+
+    namespace = (
+        os.environ.get("HF_MODEL_NAMESPACE", "").strip()
+        or str(models_cfg.get("hf_namespace", "")).strip()
+    )
+    if namespace:
+        namespace = namespace.strip("/")
+        return f"{namespace}/fraudspotter-{model_key}-{dataset}"
+
+    return None
+
+
 def resolve_model_dir(cfg: dict, model_key: str, dataset: str) -> Path:
     """
-    Return the path to the best_model checkpoint for the given
+    Return the local Path to the best_model checkpoint for the given
     model_key ('bert' or 'distilbert') and dataset ('kaggle' or 'liar').
-    Raises FileNotFoundError if the checkpoint does not exist.
+
+    If the local checkpoint directory does not exist, falls back to downloading
+    and caching the model snapshot from Hugging Face Hub when
+    ``HF_MODEL_NAMESPACE`` or ``FRAUDSPOTTER_HF_REPO_<MODEL>_<DATASET>`` is set.
+    Raises FileNotFoundError if neither local nor HF Hub checkpoint is available.
     """
     path = Path(cfg["models"][model_key]["output_dir"]) / dataset / "best_model"
-    if not path.exists():
-        raise FileNotFoundError(
-            f"Checkpoint not found: {path}\n"
-            "Run train.py first to generate the model checkpoint."
-        )
-    return path
+    if path.exists():
+        return path
+
+    repo_id = get_hf_repo_id(cfg, model_key, dataset)
+    if repo_id:
+        try:
+            from huggingface_hub import snapshot_download
+        except ImportError as exc:
+            raise FileNotFoundError(
+                f"Checkpoint not found locally at {path} and huggingface_hub is not installed "
+                f"to fetch '{repo_id}'."
+            ) from exc
+
+        hf_token = os.environ.get("HF_TOKEN", "").strip() or None
+        logger.info("Local checkpoint %s missing; fetching from HF Hub: %s", path, repo_id)
+        try:
+            cached_dir = snapshot_download(repo_id=repo_id, token=hf_token)
+            return Path(cached_dir)
+        except Exception as exc:
+            raise FileNotFoundError(
+                f"Checkpoint not found locally at {path} and failed to download "
+                f"from Hugging Face Hub '{repo_id}': {exc}"
+            ) from exc
+
+    raise FileNotFoundError(
+        f"Checkpoint not found: {path}\n"
+        "Run train.py first to generate the model checkpoint, or configure "
+        "HF_MODEL_NAMESPACE / FRAUDSPOTTER_HF_REPO_<MODEL>_<DATASET> for HF Hub fallback."
+    )
 
 
 # ─── Label Formatting ────────────────────────────────────────────────────────

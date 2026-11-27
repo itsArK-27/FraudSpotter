@@ -1,0 +1,35 @@
+# Python & virtualenvs
+__pycache__
+*.py[cod]
+*.pyo
+.venv
+venv
+.pytest_cache
+
+# Secrets & Git
+.env
+.env.*
+!.env.example
+.git
+.gitignore
+
+# Frontend (built in Stage 1 from clean source)
+node_modules
+frontend/node_modules
+frontend/dist
+
+# Chrome extension & docs/notebooks
+extension
+notebooks
+tmp_test
+*.docx
+*.pdf
+*.log
+
+# Heavy data, outputs & model weights (keep .gitkeep placeholders)
+data/*
+!data/**/.gitkeep
+outputs/*
+!outputs/**/.gitkeep
+models/*
+!models/.gitkeep

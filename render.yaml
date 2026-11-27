@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: fraudspotter
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GOOGLE_FACTCHECK_API_KEY
+        sync: false
+      - key: NEWSAPI_KEY
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: HF_MODEL_NAMESPACE
+        sync: false
+      - key: PORT
+        value: "7860"
+    healthCheckPath: /api/health
