@@ -623,6 +623,13 @@ def get_figure(model_key: str, figure_name: str):
     return FileResponse(str(fig_path), media_type="image/png")
 
 
+# ─── Bot Webhooks ────────────────────────────────────────────────────────────
+
+from bots.whatsapp_bot import whatsapp_router
+
+app.include_router(whatsapp_router)
+
+
 # ─── Static Files & SPA Fallback ─────────────────────────────────────────────
 
 FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"

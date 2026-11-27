@@ -36,3 +36,6 @@ requests>=2.31.0
 # Telegram Bot (WP-4)
 python-telegram-bot>=21.0
 aiohttp>=3.9.0
+
+# WhatsApp Bot (WP-5)
+twilio>=9.0.0
