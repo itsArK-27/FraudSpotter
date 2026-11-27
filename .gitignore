@@ -73,6 +73,7 @@ data/interim/*
 !package*.json
 !**/package*.json
 !tsconfig*.json
+!extension/manifest.json
 *.parquet
 *.feather
 *.h5

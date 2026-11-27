@@ -661,7 +661,7 @@ else:
 
 if __name__ == "__main__":
     import uvicorn
-    port = int(CFG.get("demo", {}).get("server_port", 7860))
+    port = int(os.environ.get("PORT") or CFG.get("demo", {}).get("server_port", 7860))
     print(f"\n=======================================================")
     print(f">> Launching FraudSpotter FastAPI Server on http://localhost:{port}")
     print(f"=======================================================\n")

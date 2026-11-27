@@ -246,3 +246,22 @@ __pycache__/
 | Implementation | 10 | ✅ Complete |
 | Viva | 10 | — |
 | **Total** | **30** | |
+
+---
+
+## 🌐 Real-World Verification Suite
+
+FraudSpotter extends the core BERT/DistilBERT style classifier into a 3-layer verification pipeline:
+
+1. **Layer 1 — Style & Linguistic Classifier:** Fine-tuned BERT / DistilBERT + SHAP / salience highlights.
+2. **Layer 2 — Evidence Retrieval (`src/evidence_service.py`):** Google Fact Check Tools API, NewsAPI corroboration, and local Sentence-BERT claim similarity store.
+3. **Layer 3 — Evidence-Backed LLM Judge (`src/groq_service.py`):** Synthesizes style signals + retrieved evidence into a cited verdict and credibility grade (`A`–`F`).
+
+### Unified Endpoint
+- `POST /api/verify` — Runs all 3 layers (supports `skip_evidence` and `skip_llm_judge` flags) and is surfaced in the React UI via **Deep Verify** (`VerifyReportCard.jsx`).
+
+### Delivery Channels & Deployment
+- **Telegram Bot (`bots/telegram_bot.py`):** Quick scan on plain messages, full 3-layer report on `/verify <headline>`.
+- **WhatsApp Bot (`bots/whatsapp_bot.py`):** Twilio webhook mounted at `POST /api/whatsapp/webhook` and `GET /api/whatsapp/status`.
+- **Chrome Extension (`extension/`):** Manifest V3 extension injecting inline trust badges and a detail popup on news/social headlines.
+- **Cloud Deployment (`Dockerfile`, `railway.toml`, `render.yaml`, `deploy.sh`):** Multi-stage container build with optional Hugging Face Hub model fallback (`HF_MODEL_NAMESPACE`).

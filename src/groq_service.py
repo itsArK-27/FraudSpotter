@@ -307,7 +307,7 @@ def judge_headline(
     bert_confidence: float = 0.0,
     model_key: str = "",
     evidence: Optional[EvidencePacket] = None,
-    groq_model: str = "llama-3.3-70b-versatile",
+    groq_model: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
     """
     Evidence-based LLM judge combining BERT style classification with retrieved evidence.
@@ -318,7 +318,7 @@ def judge_headline(
         bert_confidence: Style classifier confidence score (0-1).
         model_key: Identifier of the BERT/DistilBERT model used.
         evidence: Retrieved EvidencePacket (optional; degrades gracefully if None).
-        groq_model: Groq chat model identifier.
+        groq_model: Groq chat model identifier (defaults to GROQ_JUDGE_MODEL or openai/gpt-oss-120b).
 
     Returns:
         Structured verdict dict matching the judge schema, or None if Groq is unavailable.
@@ -326,6 +326,8 @@ def judge_headline(
     client = _get_client()
     if client is None:
         return None
+
+    groq_model = groq_model or os.environ.get("GROQ_JUDGE_MODEL", "openai/gpt-oss-120b")
 
     evidence_context = (
         evidence.to_llm_context()
