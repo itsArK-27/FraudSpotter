@@ -19,6 +19,8 @@ export default function App() {
   const [serverOnline, setServerOnline] = useState(false);
   const [scanResult, setScanResult] = useState(null);
   const [scanLoading, setScanLoading] = useState(false);
+  const [verifyResult, setVerifyResult] = useState(null);
+  const [verifyLoading, setVerifyLoading] = useState(false);
   const [aiAnalysis, setAiAnalysis] = useState(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiAvailable, setAiAvailable] = useState(false);
@@ -120,6 +122,7 @@ export default function App() {
   const handleScan = async (text, modelKey, runShap) => {
     setScanLoading(true);
     setAiAnalysis(null);
+    setVerifyResult(null);
     try {
       const res = await fetch('/api/predict', {
         method: 'POST',
@@ -149,6 +152,37 @@ export default function App() {
       alert("Inference request failed: " + err.message);
     } finally {
       setScanLoading(false);
+    }
+  };
+
+  // Handler for 3-layer deep verification pipeline
+  const handleVerify = async (text, modelKey) => {
+    setVerifyLoading(true);
+    setVerifyResult(null);
+    try {
+      const res = await fetch('/api/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text,
+          model_key: modelKey || activeModel,
+          skip_evidence: false,
+          skip_llm_judge: false,
+        }),
+      });
+
+      if (!res.ok) {
+        const errorText = await res.text();
+        throw new Error(errorText || "Deep verification failed");
+      }
+
+      const data = await res.json();
+      setVerifyResult(data);
+    } catch (err) {
+      console.error("Verify error:", err);
+      alert("Deep verification request failed: " + err.message);
+    } finally {
+      setVerifyLoading(false);
     }
   };
 
@@ -206,12 +240,14 @@ export default function App() {
           isBooting={isVNavBooting}
           scanResult={scanResult}
           scanLoading={scanLoading}
+          verifyResult={verifyResult}
+          verifyLoading={verifyLoading}
           batchData={batchData}
           batchLoading={batchLoading}
           models={models}
           presets={presets}
           activeModel={activeModel}
-          onClearLive={() => { setScanResult(null); setAiAnalysis(null); }}
+          onClearLive={() => { setScanResult(null); setAiAnalysis(null); setVerifyResult(null); }}
           onClearBatch={() => setBatchData(null)}
         />
 
@@ -223,9 +259,12 @@ export default function App() {
                 models={models}
                 presets={presets}
                 onScan={handleScan}
-                onClearResult={() => { setScanResult(null); setAiAnalysis(null); }}
+                onVerify={handleVerify}
+                onClearResult={() => { setScanResult(null); setAiAnalysis(null); setVerifyResult(null); }}
                 loading={scanLoading}
                 result={scanResult}
+                verifyResult={verifyResult}
+                verifyLoading={verifyLoading}
                 activeModel={activeModel}
                 setActiveModel={setActiveModel}
                 aiAnalysis={aiAnalysis}

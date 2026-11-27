@@ -14,16 +14,21 @@ import {
   Flag,
   CheckCircle,
   XCircle,
-  Loader
+  Loader,
+  Scale
 } from 'lucide-react';
+import VerifyReportCard from './VerifyReportCard';
 
 export default function LiveAnalysisTab({ 
   models, 
   presets, 
   onScan, 
+  onVerify,
   onClearResult,
   loading, 
   result, 
+  verifyResult,
+  verifyLoading,
   activeModel, 
   setActiveModel,
   aiAnalysis,
@@ -54,6 +59,11 @@ export default function LiveAnalysisTab({
     e?.preventDefault();
     if (!inputText.trim()) return;
     onScan(inputText, activeModel, runShap);
+  };
+
+  const handleVerifySubmit = () => {
+    if (!inputText.trim() || !onVerify) return;
+    onVerify(inputText, activeModel);
   };
 
   const isReal = result?.label === "REAL";
@@ -141,8 +151,9 @@ export default function LiveAnalysisTab({
                 )}
                 <button 
                   type="submit" 
-                  disabled={loading || !inputText.trim()} 
+                  disabled={loading || verifyLoading || !inputText.trim()} 
                   className="btn-primary scan-btn"
+                  title="Fast BERT style prediction and token attribution"
                 >
                   {loading ? (
                     <>
@@ -152,7 +163,26 @@ export default function LiveAnalysisTab({
                   ) : (
                     <>
                       <ShieldCheck size={18} />
-                      <span>Scan Veracity Now</span>
+                      <span>Quick Scan</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleVerifySubmit}
+                  disabled={loading || verifyLoading || !inputText.trim()}
+                  className="btn-deep-verify scan-btn"
+                  title="Full 3-layer verification: BERT Style + Web Evidence + AI Judge"
+                >
+                  {verifyLoading ? (
+                    <>
+                      <div className="spinner-sm"></div>
+                      <span>Deep Verifying...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Scale size={18} />
+                      <span>Deep Verify</span>
                     </>
                   )}
                 </button>
@@ -562,6 +592,32 @@ export default function LiveAnalysisTab({
           )}
         </section>
       ) : null}
+
+      {/* Deep Verification Loading State */}
+      {verifyLoading && (
+        <section className="glass-panel scanning-dossier-card" id="section-live-verify" aria-live="polite">
+          <div className="scanning-header-row">
+            <div className="scanning-icon-container">
+              <Scale size={24} className="spinning-cpu-icon" />
+              <div className="scanning-pulse-ring"></div>
+            </div>
+            <div className="scanning-titles">
+              <h3 className="scanning-title">Running 3-Layer Deep Verification Pipeline...</h3>
+              <p className="scanning-subtitle">
+                Evaluating BERT style weights, querying fact-check &amp; news sources, and synthesizing AI Judge verdict
+              </p>
+            </div>
+          </div>
+          <div className="scanning-track">
+            <div className="scanning-beam"></div>
+          </div>
+        </section>
+      )}
+
+      {/* 3-Layer Deep Verification Report Card */}
+      {!verifyLoading && verifyResult && (
+        <VerifyReportCard verifyResult={verifyResult} models={models} />
+      )}
     </div>
   );
 }

@@ -21,7 +21,8 @@ import {
   RotateCcw,
   Compass,
   Zap,
-  Activity
+  Activity,
+  Scale
 } from 'lucide-react';
 
 export default function VerticalNavbar({
@@ -31,6 +32,8 @@ export default function VerticalNavbar({
   isBooting,
   scanResult,
   scanLoading,
+  verifyResult,
+  verifyLoading,
   batchData,
   batchLoading,
   models = [],
@@ -113,6 +116,29 @@ export default function VerticalNavbar({
               isResultItem: true
             });
           }
+        }
+
+        if (verifyLoading) {
+          sections.push({
+            id: 'section-live-verify',
+            title: 'Deep Verification',
+            subtitle: 'Running 3-Layer Pipeline',
+            icon: Scale,
+            badge: 'Verifying...',
+            badgeType: 'scanning',
+            isScanning: true
+          });
+        } else if (verifyResult) {
+          const grade = verifyResult.credibility_grade || 'C';
+          sections.push({
+            id: 'section-live-verify',
+            title: 'Deep Verify Report',
+            subtitle: verifyResult.final_verdict || '3-Layer Report',
+            icon: Scale,
+            badge: `Grade ${grade}`,
+            badgeType: grade === 'A' || grade === 'B' ? 'real' : grade === 'C' ? 'indigo' : 'fake',
+            isResultItem: true
+          });
         }
 
         return sections;
@@ -435,7 +461,7 @@ export default function VerticalNavbar({
 
           {/* Dynamic Status / Actions Strip */}
           <div className="vnav-footer">
-            {activeTab === 'live' && scanResult && onClearLive && (
+            {activeTab === 'live' && (scanResult || verifyResult) && onClearLive && (
               <button
                 type="button"
                 onClick={onClearLive}

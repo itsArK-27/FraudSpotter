@@ -29,6 +29,8 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.utils import load_config, clean_text
 from src import groq_service
+from src.evidence_service import retrieve_evidence
+from src.groq_service import judge_headline, is_judge_available
 import app.demo as demo
 
 # Load .env for GROQ_API_KEY (and Kaggle creds)
@@ -76,6 +78,52 @@ class AIAnalysisRequest(BaseModel):
     model_confidence: float = 0.0
     model_key: str = ""
 
+
+class VerifyRequest(BaseModel):
+    text: str
+    model_key: str = "distilbert_kaggle"
+    skip_evidence: bool = False
+    skip_llm_judge: bool = False
+
+
+class StyleClassifierLayer(BaseModel):
+    label: str
+    confidence: float
+    confidence_pct: float
+    scores: Dict[str, float]
+    elapsed_ms: float
+    top_predictors: List[Dict[str, Any]]
+    tokens: List[str] = []
+    values: List[float] = []
+
+
+class EvidenceRetrievalLayer(BaseModel):
+    fact_checks: List[Dict[str, Any]] = []
+    corroborating_articles: List[Dict[str, Any]] = []
+    similar_past_claims: List[Dict[str, Any]] = []
+    source_count: int = 0
+    has_existing_factcheck: bool = False
+    retrieval_time_ms: float = 0.0
+    errors: List[str] = []
+
+
+class VerifyLayers(BaseModel):
+    style_classifier: StyleClassifierLayer
+    evidence_retrieval: Optional[EvidenceRetrievalLayer] = None
+    llm_judge: Optional[Dict[str, Any]] = None
+
+
+class VerifyResponse(BaseModel):
+    text: str
+    model_key: str
+    layers: VerifyLayers
+    final_verdict: str
+    final_confidence: float
+    credibility_grade: str
+    recommendation: str
+    total_elapsed_ms: float
+
+
 class PresetItem(BaseModel):
     id: int
     title: str
@@ -94,6 +142,12 @@ def health_check():
         "version": "2.0.0",
         "models_available": demo.AVAILABLE_MODELS,
         "ai_analysis_available": groq_service.is_available(),
+        "evidence_sources": {
+            "google_factcheck": bool(os.environ.get("GOOGLE_FACTCHECK_API_KEY", "").strip()),
+            "newsapi": bool(os.environ.get("NEWSAPI_KEY", "").strip()),
+            "claim_similarity": True,
+        },
+        "llm_judge_available": is_judge_available(),
     }
 
 
@@ -176,29 +230,24 @@ def get_presets():
     return {"presets": presets}
 
 
-@app.post("/api/predict")
-def predict_headline(payload: PredictionRequest):
-    """
-    Run prediction on single headline text with word-level attribution.
-    Uses existing ML logic from demo.py and src/ without alteration.
-    """
-    text = payload.text.strip()
-    if not text:
-        raise HTTPException(status_code=400, detail="Text cannot be empty.")
+def _resolve_model_key(model_key: str) -> str:
+    """Validate and resolve a requested model key, defaulting to distilbert_kaggle."""
+    if model_key in demo.AVAILABLE_MODELS:
+        return model_key
+    return "distilbert_kaggle"
 
-    model_key = payload.model_key
-    if model_key not in demo.AVAILABLE_MODELS:
-        model_key = "distilbert_kaggle"
 
-    # 1. Run model prediction
-    label, confidence, scores, elapsed_ms = demo.run_prediction(text, model_key)
-
-    # 2. Compute attribution (SHAP or Fast Salience)
+def _compute_token_attributions(
+    text: str,
+    model_key: str,
+    run_shap: bool = False,
+) -> tuple[List[str], List[float], bool, List[Dict[str, Any]]]:
+    """Compute token-level attributions (SHAP or fast salience) and top predictors."""
     tokens: List[str] = []
     values: List[float] = []
     is_shap = False
 
-    if payload.run_shap:
+    if run_shap:
         try:
             toks, vals = demo.compute_shap_explanation(text, model_key)
             if toks is not None and len(toks) > 0:
@@ -215,11 +264,9 @@ def predict_headline(payload: PredictionRequest):
         values = [round(float(v), 5) for v in vals]
         is_shap = False
 
-    # Top predictors for the chart
-    top_predictors = []
+    top_predictors: List[Dict[str, Any]] = []
     if tokens and len(tokens) == len(values):
         pairs = list(zip(tokens, values))
-        # Sort by absolute impact descending
         pairs.sort(key=lambda p: abs(p[1]), reverse=True)
         for tok, val in pairs[:14]:
             if abs(val) > 0.001:
@@ -228,6 +275,77 @@ def predict_headline(payload: PredictionRequest):
                     "impact": val,
                     "direction": "REAL" if val > 0 else "FAKE",
                 })
+
+    return tokens, values, is_shap, top_predictors
+
+
+def _format_scores(scores: Dict[str, float]) -> Dict[str, float]:
+    """Round REAL/FAKE probability scores consistently."""
+    return {
+        "REAL": round(float(scores.get("REAL", 0.5)), 4),
+        "FAKE": round(float(scores.get("FAKE", 0.5)), 4),
+    }
+
+
+def _compute_verify_fallback(
+    label: str,
+    confidence: float,
+    evidence_layer: Optional[Dict[str, Any]],
+) -> tuple[str, float, str, str]:
+    """Compute fallback verdict, confidence, grade, and recommendation when LLM judge is unavailable."""
+    normalized_label = (label or "").strip().upper()
+    if normalized_label == "REAL":
+        final_verdict = "LIKELY REAL"
+        credibility_grade = "B" if confidence >= 0.8 else "C"
+        style_note = f"Style classifier leans credible ({confidence:.0%})."
+    elif normalized_label == "FAKE":
+        final_verdict = "LIKELY FAKE"
+        credibility_grade = "F" if confidence >= 0.85 else "D"
+        style_note = f"Style classifier detected sensational or disinformation patterns ({confidence:.0%}); verify before sharing."
+    else:
+        final_verdict = "UNVERIFIABLE"
+        credibility_grade = "C"
+        style_note = "Automated style classification was unavailable."
+
+    if evidence_layer is None:
+        evidence_note = "Web evidence retrieval was skipped."
+    else:
+        fc_count = len(evidence_layer.get("fact_checks", []))
+        art_count = len(evidence_layer.get("corroborating_articles", []))
+        sim_count = len(evidence_layer.get("similar_past_claims", []))
+        if fc_count or art_count or sim_count:
+            evidence_note = (
+                f"Evidence found ({fc_count} fact-check(s), {art_count} news article(s), "
+                f"{sim_count} similar claim(s)) — review retrieved sources manually (AI judge unavailable)."
+            )
+        else:
+            evidence_note = (
+                "No external fact-checks or corroborating news articles were found "
+                "(AI judge unavailable)."
+            )
+
+    return final_verdict, round(float(confidence), 4), credibility_grade, f"{style_note} {evidence_note}"
+
+
+@app.post("/api/predict")
+def predict_headline(payload: PredictionRequest):
+    """
+    Run prediction on single headline text with word-level attribution.
+    Uses existing ML logic from demo.py and src/ without alteration.
+    """
+    text = payload.text.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Text cannot be empty.")
+
+    model_key = _resolve_model_key(payload.model_key)
+
+    # 1. Run model prediction
+    label, confidence, scores, elapsed_ms = demo.run_prediction(text, model_key)
+
+    # 2. Compute attribution (SHAP or Fast Salience)
+    tokens, values, is_shap, top_predictors = _compute_token_attributions(
+        text, model_key, run_shap=payload.run_shap
+    )
 
     # 3. Optional AI analysis via Groq
     ai_analysis = None
@@ -248,16 +366,126 @@ def predict_headline(payload: PredictionRequest):
         "label": label,
         "confidence": round(confidence, 4),
         "confidence_pct": round(confidence * 100, 1),
-        "scores": {
-            "REAL": round(scores.get("REAL", 0.5), 4),
-            "FAKE": round(scores.get("FAKE", 0.5), 4),
-        },
+        "scores": _format_scores(scores),
         "elapsed_ms": round(elapsed_ms, 2),
         "tokens": tokens,
         "values": values,
         "is_shap": is_shap,
         "top_predictors": top_predictors,
         "ai_analysis": ai_analysis,
+    }
+
+
+@app.post("/api/verify", response_model=VerifyResponse)
+def verify_headline(payload: VerifyRequest):
+    """
+    Full 3-layer verification pipeline:
+      Layer 1: BERT style classification + lexical salience
+      Layer 2: Evidence retrieval from fact-check & news sources
+      Layer 3: LLM judge reasoning over BERT score and retrieved evidence
+    """
+    text = payload.text.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Text cannot be empty.")
+
+    total_t0 = time.perf_counter()
+    model_key = _resolve_model_key(payload.model_key)
+
+    # Layer 1 — BERT style classifier + token salience
+    label, confidence, scores, bert_elapsed_ms = demo.run_prediction(text, model_key)
+    tokens, values, _, top_predictors = _compute_token_attributions(
+        text, model_key, run_shap=False
+    )
+    style_classifier_layer = {
+        "label": label,
+        "confidence": round(confidence, 4),
+        "confidence_pct": round(confidence * 100, 1),
+        "scores": _format_scores(scores),
+        "elapsed_ms": round(bert_elapsed_ms, 2),
+        "top_predictors": top_predictors,
+        "tokens": tokens,
+        "values": values,
+    }
+
+    # Layer 2 — Evidence retrieval
+    evidence_packet = None
+    evidence_layer = None
+    if not payload.skip_evidence:
+        try:
+            evidence_packet = retrieve_evidence(text)
+            evidence_dict = (
+                evidence_packet.to_dict()
+                if hasattr(evidence_packet, "to_dict")
+                else dict(evidence_packet)
+            )
+            evidence_layer = {
+                "fact_checks": evidence_dict.get("fact_checks", []),
+                "corroborating_articles": evidence_dict.get("corroborating_articles", []),
+                "similar_past_claims": evidence_dict.get("similar_past_claims", []),
+                "source_count": int(evidence_dict.get("source_count", 0)),
+                "has_existing_factcheck": bool(evidence_dict.get("has_existing_factcheck", False)),
+                "retrieval_time_ms": round(float(evidence_dict.get("retrieval_time_ms", 0.0)), 2),
+                "errors": evidence_dict.get("errors", []),
+            }
+            logger.info(
+                f"Evidence retrieval finished in {evidence_layer['retrieval_time_ms']}ms "
+                f"(fact_checks={len(evidence_layer['fact_checks'])}, "
+                f"articles={len(evidence_layer['corroborating_articles'])}, "
+                f"similar={len(evidence_layer['similar_past_claims'])})"
+            )
+        except Exception as e:
+            logger.warning(f"Evidence retrieval failed: {e}")
+
+    # Layer 3 — LLM Judge
+    llm_judge_layer = None
+    if not payload.skip_llm_judge and is_judge_available():
+        try:
+            llm_judge_layer = judge_headline(
+                text=text,
+                bert_prediction=label,
+                bert_confidence=confidence,
+                model_key=model_key,
+                evidence=evidence_packet,
+            )
+        except Exception as e:
+            logger.warning(f"LLM judge failed: {e}")
+
+    # Synthesize final top-level verdict (LLM judge or clean BERT/evidence fallback)
+    fallback_verdict, fallback_confidence, fallback_grade, fallback_rec = _compute_verify_fallback(
+        label, confidence, evidence_layer
+    )
+
+    if llm_judge_layer:
+        final_verdict = str(llm_judge_layer.get("final_verdict") or fallback_verdict)
+        raw_conf = llm_judge_layer.get("confidence")
+        if isinstance(raw_conf, (int, float)):
+            final_confidence = round(max(0.0, min(1.0, float(raw_conf))), 4)
+        else:
+            final_confidence = fallback_confidence
+        raw_grade = str(llm_judge_layer.get("credibility_grade") or "").strip().upper()
+        credibility_grade = raw_grade if raw_grade in {"A", "B", "C", "D", "F"} else fallback_grade
+        recommendation = str(llm_judge_layer.get("recommendation") or fallback_rec)
+    else:
+        final_verdict = fallback_verdict
+        final_confidence = fallback_confidence
+        credibility_grade = fallback_grade
+        recommendation = fallback_rec
+
+    total_elapsed_ms = round((time.perf_counter() - total_t0) * 1000, 2)
+
+    return {
+        "text": text,
+        "model_key": model_key,
+        "layers": {
+            "style_classifier": style_classifier_layer,
+            "evidence_retrieval": evidence_layer,
+            "llm_judge": llm_judge_layer,
+        },
+        "final_verdict": final_verdict,
+        "final_confidence": final_confidence,
+        "credibility_grade": credibility_grade,
+        "recommendation": recommendation,
+        "total_elapsed_ms": total_elapsed_ms,
     }
 
 
