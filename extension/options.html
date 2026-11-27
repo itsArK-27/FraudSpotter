@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FraudSpotter — Settings</title>
+    <style>
+      :root {
+        --bg: #0b1120;
+        --surface: #131c31;
+        --surface-alt: #1b2742;
+        --border: rgba(148, 163, 184, 0.2);
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --indigo: #6366f1;
+        --indigo-hover: #4f46e5;
+        --emerald: #10b981;
+        --red: #ef4444;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: radial-gradient(circle at top right, #172554 0%, var(--bg) 55%);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+        font-size: 14px;
+        line-height: 1.5;
+        display: flex;
+        justify-content: center;
+        padding: 40px 16px;
+      }
+
+      .card {
+        width: 100%;
+        max-width: 560px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 28px;
+        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+        align-self: flex-start;
+      }
+
+      .header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding-bottom: 18px;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 22px;
+      }
+
+      .header img {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+      }
+
+      .header h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 700;
+      }
+
+      .header p {
+        margin: 2px 0 0 0;
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      .form-group {
+        margin-bottom: 18px;
+      }
+
+      .form-label {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #cbd5e1;
+        margin-bottom: 6px;
+      }
+
+      .form-hint {
+        font-size: 12px;
+        color: var(--muted);
+        margin-top: 4px;
+      }
+
+      .text-input,
+      .select-input {
+        width: 100%;
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--bg);
+        color: var(--text);
+        font-family: inherit;
+        font-size: 13.5px;
+        outline: none;
+      }
+
+      .text-input:focus,
+      .select-input:focus {
+        border-color: var(--indigo);
+      }
+
+      .toggle-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 12px 14px;
+      }
+
+      .toggle-row input[type="checkbox"] {
+        width: 18px;
+        height: 18px;
+        accent-color: var(--indigo);
+        cursor: pointer;
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 22px;
+      }
+
+      .btn {
+        padding: 10px 16px;
+        border-radius: 10px;
+        border: none;
+        font-family: inherit;
+        font-size: 13.5px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .btn:disabled {
+        opacity: 0.6;
+        cursor: wait;
+      }
+
+      .btn--primary {
+        background: linear-gradient(135deg, var(--indigo), #818cf8);
+        color: #ffffff;
+      }
+
+      .btn--primary:hover:not(:disabled) {
+        background: linear-gradient(135deg, var(--indigo-hover), var(--indigo));
+      }
+
+      .btn--secondary {
+        background: var(--surface-alt);
+        color: var(--text);
+        border: 1px solid var(--border);
+      }
+
+      .btn--secondary:hover:not(:disabled) {
+        background: #243354;
+      }
+
+      .status-box {
+        margin-top: 16px;
+        padding: 12px 14px;
+        border-radius: 10px;
+        font-size: 13px;
+        display: none;
+      }
+
+      .status-box--visible {
+        display: block;
+      }
+
+      .status-box--success {
+        background: rgba(16, 185, 129, 0.12);
+        border: 1px solid rgba(16, 185, 129, 0.35);
+        color: #6ee7b7;
+      }
+
+      .status-box--error {
+        background: rgba(239, 68, 68, 0.12);
+        border: 1px solid rgba(239, 68, 68, 0.35);
+        color: #fca5a5;
+      }
+
+      .status-box--info {
+        background: rgba(99, 102, 241, 0.12);
+        border: 1px solid rgba(99, 102, 241, 0.35);
+        color: #c7d2fe;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="header">
+        <img src="icons/icon48.png" alt="FraudSpotter" />
+        <div>
+          <h1>FraudSpotter Settings</h1>
+          <p>Configure your FraudSpotter API server, scanning behavior, and model.</p>
+        </div>
+      </div>
+
+      <form id="options-form">
+        <div class="form-group">
+          <label for="api-url" class="form-label">API Server URL</label>
+          <input
+            id="api-url"
+            type="url"
+            class="text-input"
+            placeholder="http://localhost:7860"
+            required
+          />
+          <div class="form-hint">
+            URL of your local or deployed FraudSpotter FastAPI backend (default: http://localhost:7860).
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="model-key" class="form-label">Classification Model</label>
+          <select id="model-key" class="select-input">
+            <option value="distilbert_kaggle">DistilBERT (Kaggle) — Recommended Fast Engine</option>
+            <option value="bert_kaggle">BERT-Base (Kaggle) — Full Capacity Engine</option>
+            <option value="distilbert_liar">DistilBERT (LIAR) — Political Statements</option>
+            <option value="bert_liar">BERT-Base (LIAR) — Political Deep Context</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="max-headlines" class="form-label">Max Headlines Per Page</label>
+          <input
+            id="max-headlines"
+            type="number"
+            min="1"
+            max="100"
+            class="text-input"
+            value="20"
+            required
+          />
+          <div class="form-hint">
+            Limits automatic API calls on large news homepages and infinite-scroll feeds (1–100).
+          </div>
+        </div>
+
+        <div class="form-group">
+          <div class="toggle-row">
+            <div>
+              <label for="auto-scan" class="form-label" style="margin-bottom: 2px;">
+                Auto-scan headlines on page load
+              </label>
+              <div class="form-hint" style="margin-top: 0;">
+                Automatically detect headlines and inject trust badges as you browse.
+              </div>
+            </div>
+            <input id="auto-scan" type="checkbox" checked />
+          </div>
+        </div>
+
+        <div class="actions">
+          <button id="save-btn" type="submit" class="btn btn--primary">
+            Save Settings
+          </button>
+          <button id="test-btn" type="button" class="btn btn--secondary">
+            Test Connection
+          </button>
+          <button id="clear-cache-btn" type="button" class="btn btn--secondary">
+            Clear Cache
+          </button>
+        </div>
+      </form>
+
+      <div id="status-box" class="status-box" role="status" aria-live="polite"></div>
+    </main>
+
+    <script src="options.js"></script>
+  </body>
+</html>

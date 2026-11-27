@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FraudSpotter — News Verifier</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="popup-shell">
+      <header class="popup-header">
+        <div class="brand-group">
+          <img src="icons/icon48.png" alt="FraudSpotter" class="brand-icon" />
+          <div>
+            <h1 class="brand-title">FraudSpotter</h1>
+            <p class="brand-subtitle">AI News Verifier</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <span id="status-badge" class="status-badge status-badge--checking">
+            Checking...
+          </span>
+          <button
+            id="options-btn"
+            type="button"
+            class="icon-btn"
+            title="Open Settings"
+            aria-label="Open Settings"
+          >
+            ⚙️
+          </button>
+        </div>
+      </header>
+
+      <main class="popup-main">
+        <form id="verify-form" class="verify-form">
+          <label for="headline-input" class="field-label">
+            Check a headline or claim
+          </label>
+          <textarea
+            id="headline-input"
+            class="headline-input"
+            rows="3"
+            placeholder="Paste any news headline to verify..."
+          ></textarea>
+          <div class="btn-row">
+            <button id="quick-btn" type="submit" class="btn btn--primary">
+              ⚡ Quick Scan
+            </button>
+            <button id="deep-btn" type="button" class="btn btn--secondary">
+              🔍 Deep Verify
+            </button>
+          </div>
+        </form>
+
+        <section id="result-section" class="result-section hidden" aria-live="polite"></section>
+
+        <section class="history-section">
+          <div class="section-header">
+            <h2 class="section-title">Recent Checks (Last 5)</h2>
+            <a id="options-link" href="#" class="text-link">Settings</a>
+          </div>
+          <ul id="history-list" class="history-list"></ul>
+        </section>
+      </main>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>
