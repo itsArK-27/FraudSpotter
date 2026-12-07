@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ShieldCheck,
   AlertTriangle,
@@ -16,6 +16,12 @@ import {
   Info,
   History,
   BarChart3,
+  Globe,
+  Users,
+  MessageSquarePlus,
+  ChevronDown,
+  ChevronUp,
+  GitBranch,
 } from 'lucide-react';
 
 function getGradeTheme(grade) {
@@ -48,11 +54,19 @@ function formatDate(dateStr) {
 }
 
 export default function VerifyReportCard({ verifyResult, models = [] }) {
+  const [webExpanded, setWebExpanded] = useState(true);
+  const [bridgingExpanded, setBridgingExpanded] = useState(true);
+
   if (!verifyResult) return null;
 
   const {
     model_key: modelKey,
+    track_used: trackUsed = 'cold_start_backup',
+    routing_reason: routingReason = '',
     layers = {},
+    web_grounding: webGrounding = null,
+    bridging_consensus: bridgingConsensus = null,
+    community_note: topCommunityNote = null,
     final_verdict: finalVerdict = 'UNVERIFIABLE',
     final_confidence: finalConfidence = 0,
     credibility_grade: credibilityGrade = 'C',
@@ -63,6 +77,8 @@ export default function VerifyReportCard({ verifyResult, models = [] }) {
   const styleLayer = layers?.style_classifier || null;
   const evidenceLayer = layers?.evidence_retrieval || null;
   const judgeLayer = layers?.llm_judge || null;
+  const communityNote = topCommunityNote || judgeLayer?.community_note || null;
+  const isPrimaryTrack = trackUsed === 'primary_web_bridging';
 
   const gradeClass = getGradeTheme(credibilityGrade);
   const verdictClass = getVerdictTheme(finalVerdict);
@@ -72,6 +88,11 @@ export default function VerifyReportCard({ verifyResult, models = [] }) {
   const factChecks = evidenceLayer?.fact_checks || [];
   const articles = evidenceLayer?.corroborating_articles || [];
   const similarClaims = evidenceLayer?.similar_past_claims || [];
+  const scrapedPassages = webGrounding?.passages || [];
+
+  const bridgingScore = Number(bridgingConsensus?.bridging_score ?? 0);
+  const polarityFactor = Number(bridgingConsensus?.polarity_factor ?? 0);
+  const bridgingMeterPct = Math.max(0, Math.min(100, ((bridgingScore + 1) / 2) * 100));
 
   const styleIsReal = styleLayer?.label === 'REAL';
   const probReal = styleLayer?.scores?.REAL != null ? (styleLayer.scores.REAL * 100).toFixed(1) : '50.0';
@@ -84,8 +105,20 @@ export default function VerifyReportCard({ verifyResult, models = [] }) {
     <section
       className={`glass-panel verify-report-card ${gradeClass}`}
       id="section-live-verify"
-      aria-label="3-Layer Deep Verification Report"
+      aria-label="Dual-Track Deep Verification Report"
     >
+      {/* Track Routing Pill & Reason */}
+      <div className={`track-routing-banner ${isPrimaryTrack ? 'track-primary' : 'track-backup'}`}>
+        <div className="track-routing-pill">
+          <GitBranch size={14} />
+          <span>
+            {isPrimaryTrack
+              ? 'Primary Track: Live Web + Bridging Consensus'
+              : 'Cold-Start Backup: 3-Layer DistilBERT Stack'}
+          </span>
+        </div>
+        {routingReason && <p className="track-routing-reason">{routingReason}</p>}
+      </div>
       {/* Top Banner: Credibility Grade + Final Verdict */}
       <div className="verify-header-banner">
         <div className="verify-header-left">
@@ -133,6 +166,178 @@ export default function VerifyReportCard({ verifyResult, models = [] }) {
           </div>
         </div>
       </div>
+
+      {/* X-Style Automated Community Note Card */}
+      {communityNote?.shown && (
+        <div className="community-note-card" id="section-community-note">
+          <div className="community-note-header">
+            <div className="community-note-title-row">
+              <MessageSquarePlus size={16} className="community-note-icon" />
+              <span className="community-note-title">
+                {communityNote.title || 'Readers added context they thought people might want to know'}
+              </span>
+            </div>
+            {communityNote.status && (
+              <span className={`community-note-status status-${communityNote.status.toLowerCase()}`}>
+                {communityNote.status.replace(/_/g, ' ')}
+              </span>
+            )}
+          </div>
+          {communityNote.body && <p className="community-note-body">{communityNote.body}</p>}
+          {Array.isArray(communityNote.citations) && communityNote.citations.length > 0 && (
+            <div className="community-note-citations">
+              {communityNote.citations.map((cit, idx) => (
+                <a
+                  key={idx}
+                  href={cit.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="community-citation-chip"
+                >
+                  <span>{cit.domain || 'source'}</span>
+                  <ExternalLink size={11} />
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Dual-Track v2 Signals: Live Web Grounding + BMF Bridging Consensus */}
+      {(webGrounding || bridgingConsensus) && (
+        <div className="v2-signals-grid">
+          {/* Live Web Grounding Panel */}
+          <div className="v2-panel">
+            <button
+              type="button"
+              className="v2-panel-header"
+              onClick={() => setWebExpanded((prev) => !prev)}
+            >
+              <div className="v2-panel-title-group">
+                <Globe size={16} className="v2-icon-cyan" />
+                <span className="v2-panel-title">Live Web Grounding</span>
+                {webGrounding && (
+                  <span className="verify-stat-pill">
+                    {webGrounding.distinct_domains_count || 0} domains ·{' '}
+                    {webGrounding.scrape_latency_ms || 0} ms
+                  </span>
+                )}
+              </div>
+              {webExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+            </button>
+
+            {webExpanded && (
+              <div className="v2-panel-body">
+                {scrapedPassages.length > 0 ? (
+                  <ul className="v2-passages-list">
+                    {scrapedPassages.map((p, idx) => (
+                      <li key={idx} className="v2-passage-item">
+                        <div className="v2-passage-top">
+                          <span className="verify-publisher-tag">{p.domain}</span>
+                          <span className="v2-sim-badge font-mono">
+                            sim {Number(p.similarity || 0).toFixed(2)}
+                          </span>
+                          <a
+                            href={p.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="verify-source-link"
+                          >
+                            <span>Source</span>
+                            <ExternalLink size={11} />
+                          </a>
+                        </div>
+                        <p className="v2-passage-snippet">{p.snippet}</p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="verify-muted-note">
+                    No high-similarity live web passages met the grounding threshold for this run.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Bridging Consensus (BMF) Panel */}
+          <div className="v2-panel">
+            <button
+              type="button"
+              className="v2-panel-header"
+              onClick={() => setBridgingExpanded((prev) => !prev)}
+            >
+              <div className="v2-panel-title-group">
+                <Users size={16} className="v2-icon-emerald" />
+                <span className="v2-panel-title">Bridging Consensus (BMF)</span>
+                {bridgingConsensus && (
+                  <span className="verify-stat-pill">
+                    {bridgingConsensus.interaction_count || 0} interactions
+                  </span>
+                )}
+              </div>
+              {bridgingExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+            </button>
+
+            {bridgingExpanded && (
+              <div className="v2-panel-body">
+                {bridgingConsensus ? (
+                  <div className="bmf-metrics-wrap">
+                    <div className="bmf-status-row">
+                      <span
+                        className={`bmf-badge ${
+                          bridgingConsensus.cross_partisan_agreement ? 'bmf-agreed' : 'bmf-unverified'
+                        }`}
+                      >
+                        {bridgingConsensus.cross_partisan_agreement
+                          ? 'Cross-Partisan Agreement'
+                          : 'No Cross-Partisan Consensus'}
+                      </span>
+                      <span className="bmf-status-code font-mono">
+                        {bridgingConsensus.consensus_status}
+                      </span>
+                    </div>
+
+                    <div className="bmf-meter-block">
+                      <div className="bmf-meter-labels font-mono">
+                        <span>-1.0 (Fake)</span>
+                        <span>
+                          i<sub>n</sub> = {bridgingScore >= 0 ? `+${bridgingScore.toFixed(4)}` : bridgingScore.toFixed(4)}
+                        </span>
+                        <span>+1.0 (Real)</span>
+                      </div>
+                      <div className="bmf-meter-track">
+                        <div className="bmf-meter-center" />
+                        <div
+                          className="bmf-meter-marker"
+                          style={{ left: `calc(${bridgingMeterPct}% - 5px)` }}
+                          title={`Bridging intercept i_n = ${bridgingScore.toFixed(4)}`}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="bmf-stats-row font-mono">
+                      <span>
+                        Polarity f<sub>n</sub>:{' '}
+                        <strong>
+                          {polarityFactor >= 0 ? `+${polarityFactor.toFixed(4)}` : polarityFactor.toFixed(4)}
+                        </strong>
+                      </span>
+                      <span>
+                        Unique Users: <strong>{bridgingConsensus.unique_users || 0}</strong>
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="verify-muted-note">
+                    Crowd bridging consensus was bypassed or unavailable for this verification run.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* 3-Layer Stack */}
       <div className="verify-layers-grid">

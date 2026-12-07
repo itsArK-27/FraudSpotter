@@ -155,8 +155,8 @@ export default function App() {
     }
   };
 
-  // Handler for 3-layer deep verification pipeline
-  const handleVerify = async (text, modelKey) => {
+  // Handler for 3-layer / dual-track deep verification pipeline
+  const handleVerify = async (text, modelKey, forceBackup = false) => {
     setVerifyLoading(true);
     setVerifyResult(null);
     try {
@@ -168,6 +168,7 @@ export default function App() {
           model_key: modelKey || activeModel,
           skip_evidence: false,
           skip_llm_judge: false,
+          force_backup: Boolean(forceBackup),
         }),
       });
 

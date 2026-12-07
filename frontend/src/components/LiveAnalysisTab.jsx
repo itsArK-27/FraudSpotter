@@ -38,6 +38,7 @@ export default function LiveAnalysisTab({
 }) {
   const [inputText, setInputText] = useState("");
   const [runShap, setRunShap] = useState(false);
+  const [forceBackup, setForceBackup] = useState(false);
   const [hoveredToken, setHoveredToken] = useState(null);
 
   const handlePresetClick = (preset) => {
@@ -63,7 +64,7 @@ export default function LiveAnalysisTab({
 
   const handleVerifySubmit = () => {
     if (!inputText.trim() || !onVerify) return;
-    onVerify(inputText, activeModel);
+    onVerify(inputText, activeModel, forceBackup);
   };
 
   const isReal = result?.label === "REAL";
@@ -118,6 +119,24 @@ export default function LiveAnalysisTab({
               >
                 <Zap size={14} />
                 <span>{runShap ? "Deep SHAP (Rigorous)" : "Instant Salience (Fast)"}</span>
+              </button>
+            </div>
+
+            {/* Dual-Track Demo Toggle */}
+            <div className="control-item">
+              <label className="control-label">
+                <Scale size={14} /> Verification Track
+              </label>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={forceBackup}
+                onClick={() => setForceBackup(!forceBackup)}
+                className={`toggle-btn ${forceBackup ? 'active-amber' : ''}`}
+                title="Toggle to simulate Track 2 Cold-Start Backup (3-Layer DistilBERT Stack) side-by-side"
+              >
+                <span className={`track-switch-dot ${forceBackup ? 'on' : ''}`} />
+                <span>Simulate Cold-Start Backup</span>
               </button>
             </div>
           </div>
