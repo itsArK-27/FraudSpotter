@@ -13,6 +13,7 @@ Three evidence sources:
 import json
 import logging
 import os
+import threading
 import time
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -273,6 +274,49 @@ def search_news_articles(
     return results
 
 
+# ─── Shared Sentence-Transformer Singleton ───────────────────────────────────
+
+_SHARED_ENCODERS: Dict[str, Any] = {}
+_SHARED_ENCODER_FAILED: Dict[str, bool] = {}
+_ENCODER_LOCK = threading.Lock()
+
+
+def get_sentence_transformer(model_name: str = "all-MiniLM-L6-v2"):
+    """
+    Return a process-wide singleton SentenceTransformer for `model_name`.
+
+    Thread-safe and lazily initialized so `all-MiniLM-L6-v2` is only loaded
+    once across EvidenceService, LiveWebScraperService, and BridgingService.
+    Returns None if sentence-transformers is unavailable or loading fails.
+    """
+    if model_name in _SHARED_ENCODERS:
+        return _SHARED_ENCODERS[model_name]
+    if _SHARED_ENCODER_FAILED.get(model_name):
+        return None
+
+    with _ENCODER_LOCK:
+        if model_name in _SHARED_ENCODERS:
+            return _SHARED_ENCODERS[model_name]
+        if _SHARED_ENCODER_FAILED.get(model_name):
+            return None
+
+        try:
+            from sentence_transformers import SentenceTransformer
+
+            logger.info("Loading shared sentence-transformers model '%s'...", model_name)
+            encoder = SentenceTransformer(model_name)
+            _SHARED_ENCODERS[model_name] = encoder
+            return encoder
+        except ImportError:
+            logger.warning("sentence-transformers not installed. Semantic similarity disabled.")
+            _SHARED_ENCODER_FAILED[model_name] = True
+            return None
+        except Exception as exc:
+            logger.warning("Failed to load sentence-transformers model '%s': %s", model_name, exc)
+            _SHARED_ENCODER_FAILED[model_name] = True
+            return None
+
+
 # ─── Local Vector Store (Sentence Similarity) ───────────────────────────────
 
 class ClaimVectorStore:
@@ -308,20 +352,11 @@ class ClaimVectorStore:
         self._model_unavailable = value is None
 
     def _load_model(self):
-        """Import sentence_transformers and instantiate the embedding model on first use."""
-        try:
-            from sentence_transformers import SentenceTransformer
-
-            logger.info("Loading sentence-transformers model '%s'...", self.model_name)
-            return SentenceTransformer(self.model_name)
-        except ImportError:
-            logger.warning("sentence-transformers not installed. Claim similarity search disabled.")
+        """Return the shared singleton SentenceTransformer model on first use."""
+        encoder = get_sentence_transformer(self.model_name)
+        if encoder is None:
             self._model_unavailable = True
-            return None
-        except Exception as exc:
-            logger.warning("Failed to load sentence-transformers model '%s': %s", self.model_name, exc)
-            self._model_unavailable = True
-            return None
+        return encoder
 
     def _load_store(self) -> None:
         """Load persisted claims from JSON if present."""

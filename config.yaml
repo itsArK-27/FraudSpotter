@@ -61,3 +61,21 @@ evidence:
   claim_store_path: "data/claim_store.json"
   similarity_threshold: 0.7
   similarity_model: "all-MiniLM-L6-v2"
+
+# ─── FraudSpotter 2.0 Dual-Track Pipeline ────────────────────────────────────
+v2_pipeline:
+  scraper:
+    max_search_results: 10
+    url_timeout_sec: 3.0
+    min_similarity: 0.65
+    min_distinct_domains: 3
+    top_k_passages: 5
+  bridging:
+    min_interactions: 15
+    latent_dim: 1
+    lambda_intercept: 0.15
+    lambda_factor: 0.03
+    helpful_threshold: 0.40
+    epochs: 300
+    lr: 0.05
+    interaction_store_path: "data/interaction_store.json"
