@@ -6,6 +6,8 @@ batch CSV analytics, and static evaluation figures.
 Integrates with existing ML pipelines in src/ and app/demo.py.
 """
 
+import asyncio
+import concurrent.futures
 import os
 import sys
 import time
@@ -29,8 +31,14 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.utils import load_config, clean_text
 from src import groq_service
-from src.evidence_service import retrieve_evidence
-from src.groq_service import judge_headline, is_judge_available
+from src.evidence_service import retrieve_evidence, _get_claim_store
+from src.groq_service import (
+    judge_headline,
+    is_judge_available,
+    build_deterministic_community_note,
+)
+from src.web_scraper_service import get_web_scraper_service, WebEvidenceResult
+from src.bridging_service import get_bridging_service, BridgingConsensusResult
 import app.demo as demo
 
 # Load .env for GROQ_API_KEY (and Kaggle creds)
@@ -84,6 +92,10 @@ class VerifyRequest(BaseModel):
     model_key: str = "distilbert_kaggle"
     skip_evidence: bool = False
     skip_llm_judge: bool = False
+    enable_web_scraping: bool = True
+    enable_bridging: bool = True
+    force_backup: bool = False
+    external_interactions: Optional[List[Dict[str, Any]]] = None
 
 
 class StyleClassifierLayer(BaseModel):
@@ -116,7 +128,12 @@ class VerifyLayers(BaseModel):
 class VerifyResponse(BaseModel):
     text: str
     model_key: str
+    track_used: str = "cold_start_backup"
+    routing_reason: str = ""
     layers: VerifyLayers
+    web_grounding: Optional[Dict[str, Any]] = None
+    bridging_consensus: Optional[Dict[str, Any]] = None
+    community_note: Optional[Dict[str, Any]] = None
     final_verdict: str
     final_confidence: float
     credibility_grade: str
@@ -146,6 +163,8 @@ def health_check():
             "google_factcheck": bool(os.environ.get("GOOGLE_FACTCHECK_API_KEY", "").strip()),
             "newsapi": bool(os.environ.get("NEWSAPI_KEY", "").strip()),
             "claim_similarity": True,
+            "live_web_scraping": True,
+            "bridging_consensus": True,
         },
         "llm_judge_available": is_judge_available(),
     }
@@ -287,10 +306,23 @@ def _format_scores(scores: Dict[str, float]) -> Dict[str, float]:
     }
 
 
+def _run_coro_sync(coro):
+    """Execute an async coroutine cleanly from a sync handler or worker thread."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, coro).result()
+
+
 def _compute_verify_fallback(
     label: str,
     confidence: float,
     evidence_layer: Optional[Dict[str, Any]],
+    web_grounding: Optional[Dict[str, Any]] = None,
+    bridging_consensus: Optional[Dict[str, Any]] = None,
 ) -> tuple[str, float, str, str]:
     """Compute fallback verdict, confidence, grade, and recommendation when LLM judge is unavailable."""
     normalized_label = (label or "").strip().upper()
@@ -307,24 +339,45 @@ def _compute_verify_fallback(
         credibility_grade = "C"
         style_note = "Automated style classification was unavailable."
 
+    # Incorporate Track 1 BMF bridging consensus if cross-partisan agreement exists
+    if isinstance(bridging_consensus, dict) and bridging_consensus.get("cross_partisan_agreement"):
+        score = float(bridging_consensus.get("bridging_score", 0.0) or 0.0)
+        if score > 0:
+            final_verdict = "LIKELY REAL"
+            credibility_grade = "B"
+            confidence = max(float(confidence), min(0.92, 0.55 + abs(score) * 0.4))
+            style_note = f"Cross-partisan bridging consensus supports this claim (i_n={score:+.2f})."
+        elif score < 0:
+            final_verdict = "LIKELY FAKE"
+            credibility_grade = "F" if abs(score) >= 0.6 else "D"
+            confidence = max(float(confidence), min(0.92, 0.55 + abs(score) * 0.4))
+            style_note = f"Cross-partisan bridging consensus refutes this claim (i_n={score:+.2f})."
+
+    notes: List[str] = []
+    if isinstance(web_grounding, dict) and web_grounding.get("passages"):
+        notes.append(
+            f"Live web grounding found {len(web_grounding['passages'])} passage(s) across "
+            f"{int(web_grounding.get('distinct_domains_count', 0))} qualified domain(s)."
+        )
+
     if evidence_layer is None:
-        evidence_note = "Web evidence retrieval was skipped."
+        notes.append("Layer 2 evidence retrieval was skipped.")
     else:
         fc_count = len(evidence_layer.get("fact_checks", []))
         art_count = len(evidence_layer.get("corroborating_articles", []))
         sim_count = len(evidence_layer.get("similar_past_claims", []))
         if fc_count or art_count or sim_count:
-            evidence_note = (
+            notes.append(
                 f"Evidence found ({fc_count} fact-check(s), {art_count} news article(s), "
-                f"{sim_count} similar claim(s)) — review retrieved sources manually (AI judge unavailable)."
+                f"{sim_count} similar claim(s)) — review retrieved sources (AI judge unavailable)."
             )
-        else:
-            evidence_note = (
+        elif not notes:
+            notes.append(
                 "No external fact-checks or corroborating news articles were found "
                 "(AI judge unavailable)."
             )
 
-    return final_verdict, round(float(confidence), 4), credibility_grade, f"{style_note} {evidence_note}"
+    return final_verdict, round(float(confidence), 4), credibility_grade, f"{style_note} {' '.join(notes)}"
 
 
 @app.post("/api/predict")
@@ -376,13 +429,62 @@ def predict_headline(payload: PredictionRequest):
     }
 
 
+async def _run_track1_probes(
+    text: str,
+    enable_web_scraping: bool,
+    enable_bridging: bool,
+    external_interactions: Optional[List[Dict[str, Any]]],
+    run_layer2_evidence: bool,
+) -> tuple[Optional[WebEvidenceResult], Optional[BridgingConsensusResult], Any]:
+    """Run live web scraping, BMF bridging, and (optionally) Layer 2 evidence concurrently."""
+    scraper_task = (
+        get_web_scraper_service().async_scrape_claim(text)
+        if enable_web_scraping
+        else asyncio.sleep(0, result=None)
+    )
+    bridging_task = (
+        get_bridging_service().async_evaluate_claim(
+            text,
+            external_interactions=external_interactions,
+        )
+        if enable_bridging
+        else asyncio.sleep(0, result=None)
+    )
+    evidence_task = (
+        asyncio.to_thread(retrieve_evidence, text)
+        if run_layer2_evidence
+        else asyncio.sleep(0, result=None)
+    )
+    return await asyncio.gather(scraper_task, bridging_task, evidence_task, return_exceptions=True)
+
+
+def _format_evidence_layer(evidence_packet: Any) -> Optional[Dict[str, Any]]:
+    """Serialize an EvidencePacket into the API evidence_retrieval dict."""
+    if evidence_packet is None:
+        return None
+    evidence_dict = (
+        evidence_packet.to_dict()
+        if hasattr(evidence_packet, "to_dict")
+        else dict(evidence_packet)
+    )
+    return {
+        "fact_checks": evidence_dict.get("fact_checks", []),
+        "corroborating_articles": evidence_dict.get("corroborating_articles", []),
+        "similar_past_claims": evidence_dict.get("similar_past_claims", []),
+        "source_count": int(evidence_dict.get("source_count", 0)),
+        "has_existing_factcheck": bool(evidence_dict.get("has_existing_factcheck", False)),
+        "retrieval_time_ms": round(float(evidence_dict.get("retrieval_time_ms", 0.0)), 2),
+        "errors": evidence_dict.get("errors", []),
+    }
+
+
 @app.post("/api/verify", response_model=VerifyResponse)
 def verify_headline(payload: VerifyRequest):
     """
-    Full 3-layer verification pipeline:
-      Layer 1: BERT style classification + lexical salience
-      Layer 2: Evidence retrieval from fact-check & news sources
-      Layer 3: LLM judge reasoning over BERT score and retrieved evidence
+    FraudSpotter 2.0 Dual-Track Hybrid Verification Router:
+      Data-Sufficiency Gate ->
+        Track 1 (primary_web_bridging): Live Web Scraping + BMF Bridging Consensus + LLM Judge + Community Note
+        Track 2 (cold_start_backup): 3-Layer Cold-Start Stack (DistilBERT + FactCheck/NewsAPI/VectorStore + LLM Judge)
     """
     text = payload.text.strip()
     if not text:
@@ -391,7 +493,14 @@ def verify_headline(payload: VerifyRequest):
     total_t0 = time.perf_counter()
     model_key = _resolve_model_key(payload.model_key)
 
-    # Layer 1 — BERT style classifier + token salience
+    v2_cfg = CFG.get("v2_pipeline", {}) if isinstance(CFG, dict) else {}
+    scraper_cfg = v2_cfg.get("scraper", {}) if isinstance(v2_cfg, dict) else {}
+    bridging_cfg = v2_cfg.get("bridging", {}) if isinstance(v2_cfg, dict) else {}
+    min_domains_req = int(scraper_cfg.get("min_distinct_domains", 3))
+    min_sim_req = float(scraper_cfg.get("min_similarity", 0.65))
+    min_interactions_req = int(bridging_cfg.get("min_interactions", 15))
+
+    # Layer 1 — Fast BERT style classifier + token salience (~4ms auxiliary telemetry & cold-start backbone)
     label, confidence, scores, bert_elapsed_ms = demo.run_prediction(text, model_key)
     tokens, values, _, top_predictors = _compute_token_attributions(
         text, model_key, run_shap=False
@@ -407,36 +516,94 @@ def verify_headline(payload: VerifyRequest):
         "values": values,
     }
 
-    # Layer 2 — Evidence retrieval
+    web_result: Optional[WebEvidenceResult] = None
+    bridging_result: Optional[BridgingConsensusResult] = None
     evidence_packet = None
-    evidence_layer = None
-    if not payload.skip_evidence:
-        try:
-            evidence_packet = retrieve_evidence(text)
-            evidence_dict = (
-                evidence_packet.to_dict()
-                if hasattr(evidence_packet, "to_dict")
-                else dict(evidence_packet)
-            )
-            evidence_layer = {
-                "fact_checks": evidence_dict.get("fact_checks", []),
-                "corroborating_articles": evidence_dict.get("corroborating_articles", []),
-                "similar_past_claims": evidence_dict.get("similar_past_claims", []),
-                "source_count": int(evidence_dict.get("source_count", 0)),
-                "has_existing_factcheck": bool(evidence_dict.get("has_existing_factcheck", False)),
-                "retrieval_time_ms": round(float(evidence_dict.get("retrieval_time_ms", 0.0)), 2),
-                "errors": evidence_dict.get("errors", []),
-            }
-            logger.info(
-                f"Evidence retrieval finished in {evidence_layer['retrieval_time_ms']}ms "
-                f"(fact_checks={len(evidence_layer['fact_checks'])}, "
-                f"articles={len(evidence_layer['corroborating_articles'])}, "
-                f"similar={len(evidence_layer['similar_past_claims'])})"
-            )
-        except Exception as e:
-            logger.warning(f"Evidence retrieval failed: {e}")
 
-    # Layer 3 — LLM Judge
+    if payload.force_backup:
+        track_used = "cold_start_backup"
+        routing_reason = (
+            "Cold-start backup forced via request flag (force_backup=True); "
+            "routed to 3-layer DistilBERT + Evidence + LLM Judge stack."
+        )
+        if not payload.skip_evidence:
+            try:
+                evidence_packet = retrieve_evidence(text)
+            except Exception as exc:
+                logger.warning("Evidence retrieval failed: %s", exc)
+    else:
+        # Run Live Web Scraping, Crowd Bridging, and Layer 2 Evidence concurrently
+        raw_web, raw_bridging, raw_evidence = _run_coro_sync(
+            _run_track1_probes(
+                text=text,
+                enable_web_scraping=payload.enable_web_scraping,
+                enable_bridging=payload.enable_bridging,
+                external_interactions=payload.external_interactions,
+                run_layer2_evidence=not payload.skip_evidence,
+            )
+        )
+
+        if isinstance(raw_web, Exception):
+            logger.warning("Live web scraping failed: %s", raw_web)
+        else:
+            web_result = raw_web
+
+        if isinstance(raw_bridging, Exception):
+            logger.warning("Bridging consensus failed: %s", raw_bridging)
+        else:
+            bridging_result = raw_bridging
+
+        if isinstance(raw_evidence, Exception):
+            logger.warning("Evidence retrieval failed: %s", raw_evidence)
+        else:
+            evidence_packet = raw_evidence
+
+        web_sufficient = bool(web_result and getattr(web_result, "sufficient", False))
+        bridging_sufficient = bool(bridging_result and getattr(bridging_result, "sufficient", False))
+        dom_count = int(getattr(web_result, "distinct_domains_count", 0) or 0) if web_result else 0
+        int_count = int(getattr(bridging_result, "interaction_count", 0) or 0) if bridging_result else 0
+
+        if web_sufficient or bridging_sufficient:
+            track_used = "primary_web_bridging"
+            reasons: List[str] = []
+            if web_sufficient:
+                reasons.append(
+                    f"live web grounding found {dom_count}/{min_domains_req}+ qualified domains (sim >= {min_sim_req:.2f})"
+                )
+            if bridging_sufficient:
+                reasons.append(
+                    f"crowd bridging mined {int_count}/{min_interactions_req}+ stance interactions"
+                )
+            routing_reason = "Primary Track selected: " + " and ".join(reasons) + "."
+        else:
+            track_used = "cold_start_backup"
+            routing_reason = (
+                f"Cold-start backup triggered: web domains ({dom_count}/{min_domains_req} >= {min_sim_req:.2f}) "
+                f"and crowd interactions ({int_count}/{min_interactions_req}) below sufficiency gate."
+            )
+
+    evidence_layer = _format_evidence_layer(evidence_packet)
+    if evidence_layer is not None:
+        logger.info(
+            "Evidence retrieval finished in %sms (fact_checks=%d, articles=%d, similar=%d)",
+            evidence_layer["retrieval_time_ms"],
+            len(evidence_layer["fact_checks"]),
+            len(evidence_layer["corroborating_articles"]),
+            len(evidence_layer["similar_past_claims"]),
+        )
+
+    web_grounding_dict = (
+        web_result.to_dict()
+        if web_result is not None and hasattr(web_result, "to_dict")
+        else (web_result if isinstance(web_result, dict) else None)
+    )
+    bridging_dict = (
+        bridging_result.to_dict()
+        if bridging_result is not None and hasattr(bridging_result, "to_dict")
+        else (bridging_result if isinstance(bridging_result, dict) else None)
+    )
+
+    # Layer 3 — LLM Judge (supports both Track 1 & Track 2)
     llm_judge_layer = None
     if not payload.skip_llm_judge and is_judge_available():
         try:
@@ -446,13 +613,20 @@ def verify_headline(payload: VerifyRequest):
                 bert_confidence=confidence,
                 model_key=model_key,
                 evidence=evidence_packet,
+                scraped_evidence=web_grounding_dict,
+                bridging_consensus=bridging_dict,
+                track_used=track_used,
             )
         except Exception as e:
             logger.warning(f"LLM judge failed: {e}")
 
-    # Synthesize final top-level verdict (LLM judge or clean BERT/evidence fallback)
+    # Synthesize final top-level verdict (LLM judge or deterministic Track 1/2 fallback)
     fallback_verdict, fallback_confidence, fallback_grade, fallback_rec = _compute_verify_fallback(
-        label, confidence, evidence_layer
+        label,
+        confidence,
+        evidence_layer,
+        web_grounding=web_grounding_dict,
+        bridging_consensus=bridging_dict,
     )
 
     if llm_judge_layer:
@@ -465,22 +639,52 @@ def verify_headline(payload: VerifyRequest):
         raw_grade = str(llm_judge_layer.get("credibility_grade") or "").strip().upper()
         credibility_grade = raw_grade if raw_grade in {"A", "B", "C", "D", "F"} else fallback_grade
         recommendation = str(llm_judge_layer.get("recommendation") or fallback_rec)
+        community_note = llm_judge_layer.get("community_note") or build_deterministic_community_note(
+            verdict=final_verdict,
+            bert_prediction=label,
+            bert_confidence=confidence,
+            evidence=evidence_packet,
+            scraped_evidence=web_grounding_dict,
+            bridging_consensus=bridging_dict,
+        )
     else:
         final_verdict = fallback_verdict
         final_confidence = fallback_confidence
         credibility_grade = fallback_grade
         recommendation = fallback_rec
+        community_note = build_deterministic_community_note(
+            verdict=final_verdict,
+            bert_prediction=label,
+            bert_confidence=confidence,
+            evidence=evidence_packet,
+            scraped_evidence=web_grounding_dict,
+            bridging_consensus=bridging_dict,
+        )
+
+    # Closed-loop ClaimVectorStore persistence when Groq didn't already persist
+    if llm_judge_layer is None and final_verdict.strip().upper() in {"VERIFIED REAL", "VERIFIED FAKE"}:
+        try:
+            store = _get_claim_store()
+            if store is not None:
+                store.add_claim(text, final_verdict.strip().upper())
+        except Exception as store_exc:
+            logger.warning("Failed to persist verified claim to ClaimVectorStore: %s", store_exc)
 
     total_elapsed_ms = round((time.perf_counter() - total_t0) * 1000, 2)
 
     return {
         "text": text,
         "model_key": model_key,
+        "track_used": track_used,
+        "routing_reason": routing_reason,
         "layers": {
             "style_classifier": style_classifier_layer,
             "evidence_retrieval": evidence_layer,
             "llm_judge": llm_judge_layer,
         },
+        "web_grounding": web_grounding_dict,
+        "bridging_consensus": bridging_dict,
+        "community_note": community_note,
         "final_verdict": final_verdict,
         "final_confidence": final_confidence,
         "credibility_grade": credibility_grade,
