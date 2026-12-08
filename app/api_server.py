@@ -250,7 +250,12 @@ def get_presets():
 
 
 def _resolve_model_key(model_key: str) -> str:
-    """Validate and resolve a requested model key, defaulting to distilbert_kaggle."""
+    """Validate and resolve a requested model key, preferring available checkpoints."""
+    if demo.AVAILABLE_MODELS.get(model_key, False):
+        return model_key
+    for fallback_key in ("distilbert_kaggle", "bert_kaggle", "distilbert_liar", "bert_liar"):
+        if demo.AVAILABLE_MODELS.get(fallback_key, False):
+            return fallback_key
     if model_key in demo.AVAILABLE_MODELS:
         return model_key
     return "distilbert_kaggle"

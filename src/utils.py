@@ -92,14 +92,26 @@ def resolve_model_dir(cfg: dict, model_key: str, dataset: str) -> Path:
     Return the local Path to the best_model checkpoint for the given
     model_key ('bert' or 'distilbert') and dataset ('kaggle' or 'liar').
 
+    Resolves relative `output_dir` paths against both the current working
+    directory and the repository root so checkpoints are found regardless of
+    where the server is launched from.
+
     If the local checkpoint directory does not exist, falls back to downloading
     and caching the model snapshot from Hugging Face Hub when
     ``HF_MODEL_NAMESPACE`` or ``FRAUDSPOTTER_HF_REPO_<MODEL>_<DATASET>`` is set.
     Raises FileNotFoundError if neither local nor HF Hub checkpoint is available.
     """
-    path = Path(cfg["models"][model_key]["output_dir"]) / dataset / "best_model"
-    if path.exists():
-        return path
+    raw_rel = Path(cfg["models"][model_key]["output_dir"]) / dataset / "best_model"
+    project_root = Path(__file__).resolve().parent.parent
+    candidates = [raw_rel]
+    if not raw_rel.is_absolute():
+        candidates.append(project_root / raw_rel)
+
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+
+    path = candidates[-1]
 
     repo_id = get_hf_repo_id(cfg, model_key, dataset)
     if repo_id:
