@@ -67,8 +67,8 @@ v2_pipeline:
   scraper:
     max_search_results: 10
     url_timeout_sec: 3.0
-    min_similarity: 0.65
-    min_distinct_domains: 3
+    min_similarity: 0.45
+    min_distinct_domains: 2
     top_k_passages: 5
   bridging:
     min_interactions: 15

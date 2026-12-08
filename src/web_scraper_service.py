@@ -31,8 +31,8 @@ logger = logging.getLogger("fraudspotter.web_scraper")
 DEFAULT_SCRAPER_CONFIG: Dict[str, Any] = {
     "max_search_results": 10,
     "url_timeout_sec": 3.0,
-    "min_similarity": 0.65,
-    "min_distinct_domains": 3,
+    "min_similarity": 0.45,
+    "min_distinct_domains": 2,
     "top_k_passages": 5,
     "max_chunks_per_domain": 2,
     "similarity_model": "all-MiniLM-L6-v2",
@@ -515,10 +515,13 @@ class LiveWebScraperService:
             p.domain for p in scored if p.domain and p.similarity >= self.min_similarity
         }
 
+        min_relevant_floor = max(0.30, self.min_similarity * 0.70)
         selected: List[ScrapedPassage] = []
         domain_counts: Dict[str, int] = {}
         seen_snippets = set()
         for passage in scored:
+            if passage.similarity < min_relevant_floor:
+                continue
             if passage.snippet in seen_snippets:
                 continue
             count = domain_counts.get(passage.domain, 0)

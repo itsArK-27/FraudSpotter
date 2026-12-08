@@ -635,15 +635,31 @@ def verify_headline(payload: VerifyRequest):
     )
 
     if llm_judge_layer:
-        final_verdict = str(llm_judge_layer.get("final_verdict") or fallback_verdict)
+        judge_errored = bool((llm_judge_layer.get("_meta") or {}).get("error"))
+        raw_verdict = str(llm_judge_layer.get("final_verdict") or "").strip()
+        final_verdict = (
+            fallback_verdict
+            if (judge_errored or not raw_verdict)
+            else raw_verdict
+        )
         raw_conf = llm_judge_layer.get("confidence")
-        if isinstance(raw_conf, (int, float)):
+        if not judge_errored and isinstance(raw_conf, (int, float)) and (
+            float(raw_conf) > 0.0 or final_verdict.upper() in {"UNVERIFIABLE", "INSUFFICIENT EVIDENCE"}
+        ):
             final_confidence = round(max(0.0, min(1.0, float(raw_conf))), 4)
         else:
             final_confidence = fallback_confidence
         raw_grade = str(llm_judge_layer.get("credibility_grade") or "").strip().upper()
-        credibility_grade = raw_grade if raw_grade in {"A", "B", "C", "D", "F"} else fallback_grade
-        recommendation = str(llm_judge_layer.get("recommendation") or fallback_rec)
+        credibility_grade = (
+            fallback_grade
+            if (judge_errored or raw_grade not in {"A", "B", "C", "D", "F"})
+            else raw_grade
+        )
+        recommendation = (
+            fallback_rec
+            if judge_errored
+            else str(llm_judge_layer.get("recommendation") or fallback_rec)
+        )
         community_note = llm_judge_layer.get("community_note") or build_deterministic_community_note(
             verdict=final_verdict,
             bert_prediction=label,
