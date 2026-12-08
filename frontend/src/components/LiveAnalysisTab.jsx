@@ -236,8 +236,28 @@ export default function LiveAnalysisTab({
         </div>
       </section>
 
-      {/* Bottom Section: Veracity Dossier & Attribution Results or Loading State */}
-      {loading ? (
+      {/* Bottom Section: Single Unified Output View (Deep Verify OR Quick Scan) */}
+      {verifyLoading ? (
+        <section className="glass-panel scanning-dossier-card" id="section-live-verify" aria-live="polite">
+          <div className="scanning-header-row">
+            <div className="scanning-icon-container">
+              <Scale size={24} className="spinning-cpu-icon" />
+              <div className="scanning-pulse-ring"></div>
+            </div>
+            <div className="scanning-titles">
+              <h3 className="scanning-title">Running Unified Deep Verification Pipeline...</h3>
+              <p className="scanning-subtitle">
+                Evaluating BERT style weights, live web grounding, crowd bridging consensus, and AI Judge synthesis
+              </p>
+            </div>
+          </div>
+          <div className="scanning-track">
+            <div className="scanning-beam"></div>
+          </div>
+        </section>
+      ) : verifyResult ? (
+        <VerifyReportCard verifyResult={verifyResult} models={models} />
+      ) : loading ? (
         <section className="glass-panel scanning-dossier-card" id="section-live-loading" aria-live="polite">
           <div className="scanning-header-row">
             <div className="scanning-icon-container">
@@ -464,186 +484,189 @@ export default function LiveAnalysisTab({
             </div>
           )}
 
-          {/* ═══ AI Analysis Section (Groq-Powered) ═══ */}
-          {aiAvailable && (
-            <div className="ai-analysis-section" id="section-live-ai">
-              {!aiAnalysis && !aiLoading && (
-                <button 
-                  type="button"
-                  onClick={onAiAnalyze}
-                  className="btn-ai-analyze"
-                  disabled={!result}
-                >
-                  <Brain size={18} />
-                  <span>Run Deep AI Analysis</span>
-                  <span className="ai-badge">LLM-Powered</span>
-                </button>
-              )}
+          {/* ═══ Next-Step Upgrade & Inline Groq Check ═══ */}
+          <div className="ai-analysis-section" id="section-live-ai">
+            {!aiAnalysis && !aiLoading && (
+              <div className="quick-scan-upgrade-row">
+                {aiAvailable && (
+                  <button
+                    type="button"
+                    onClick={onAiAnalyze}
+                    className="btn-ai-analyze"
+                    disabled={!result || verifyLoading}
+                    title="Quick LLM style & manipulation check without web scraping"
+                  >
+                    <Brain size={18} />
+                    <span>Groq Quick Check</span>
+                    <span className="ai-badge">LLM Style</span>
+                  </button>
+                )}
+                {onVerify && (
+                  <button
+                    type="button"
+                    onClick={() => onVerify(result.text || inputText, result.model_key || activeModel, forceBackup)}
+                    className="btn-deep-verify scan-btn"
+                    disabled={loading || verifyLoading}
+                    title="Replace with full unified Deep Verification (Web Grounding + Evidence + AI Judge)"
+                  >
+                    <Scale size={18} />
+                    <span>Upgrade to Full Deep Verify</span>
+                  </button>
+                )}
+              </div>
+            )}
 
-              {aiLoading && (
-                <div className="ai-loading-state">
-                  <div className="ai-loading-header">
-                    <Loader size={20} className="spinning-icon" />
-                    <span>Running deep contextual AI analysis...</span>
+            {aiLoading && (
+              <div className="ai-loading-state">
+                <div className="ai-loading-header">
+                  <Loader size={20} className="spinning-icon" />
+                  <span>Running Groq contextual analysis...</span>
+                </div>
+                <div className="scanning-track">
+                  <div className="scanning-beam"></div>
+                </div>
+              </div>
+            )}
+
+            {aiAnalysis && !aiLoading && (
+              <div className="ai-analysis-card">
+                <div className="ai-card-header">
+                  <div className="ai-header-left">
+                    <Brain size={20} className="ai-icon" />
+                    <div>
+                      <h3 className="ai-card-title">Groq Contextual Insight (Style Check)</h3>
+                      <span className="ai-card-subtitle">
+                        LLM reasoning supplement — upgrade to Deep Verify for live web grounding &amp; citations
+                      </span>
+                    </div>
                   </div>
-                  <div className="scanning-track">
-                    <div className="scanning-beam"></div>
+                  <div className="ai-header-right">
+                    <span className={`ai-verdict-pill ${
+                      aiAnalysis.ai_verdict === 'LIKELY REAL' ? 'verdict-real' :
+                      aiAnalysis.ai_verdict === 'LIKELY FAKE' ? 'verdict-fake' : 'verdict-uncertain'
+                    }`}>
+                      {aiAnalysis.ai_verdict === 'LIKELY REAL' ? <CheckCircle size={14} /> :
+                       aiAnalysis.ai_verdict === 'LIKELY FAKE' ? <XCircle size={14} /> :
+                       <Eye size={14} />}
+                      {aiAnalysis.ai_verdict}
+                    </span>
+                    {aiAnalysis._meta?.latency_ms && (
+                      <span className="ai-latency-pill">
+                        ⚡ {aiAnalysis._meta.latency_ms}ms
+                      </span>
+                    )}
                   </div>
                 </div>
-              )}
 
-              {aiAnalysis && !aiLoading && (
-                <div className="ai-analysis-card">
-                  <div className="ai-card-header">
-                    <div className="ai-header-left">
-                      <Brain size={20} className="ai-icon" />
-                      <div>
-                        <h3 className="ai-card-title">Deep AI Credibility Analysis</h3>
-                        <span className="ai-card-subtitle">
-                          Advanced contextual reasoning & manipulation detection
-                        </span>
-                      </div>
-                    </div>
-                    <div className="ai-header-right">
-                      <span className={`ai-verdict-pill ${
-                        aiAnalysis.ai_verdict === 'LIKELY REAL' ? 'verdict-real' :
-                        aiAnalysis.ai_verdict === 'LIKELY FAKE' ? 'verdict-fake' : 'verdict-uncertain'
-                      }`}>
-                        {aiAnalysis.ai_verdict === 'LIKELY REAL' ? <CheckCircle size={14} /> :
-                         aiAnalysis.ai_verdict === 'LIKELY FAKE' ? <XCircle size={14} /> :
-                         <Eye size={14} />}
-                        {aiAnalysis.ai_verdict}
-                      </span>
-                      {aiAnalysis._meta?.latency_ms && (
-                        <span className="ai-latency-pill">
-                          ⚡ {aiAnalysis._meta.latency_ms}ms
-                        </span>
-                      )}
-                    </div>
+                {/* Risk Summary */}
+                <div className="ai-risk-summary">
+                  <p>{aiAnalysis.risk_summary}</p>
+                </div>
+
+                {/* Analysis Grid */}
+                <div className="ai-grid">
+                  {/* Language Tone */}
+                  <div className="ai-grid-cell">
+                    <span className="ai-cell-label">Language Tone</span>
+                    <span className={`ai-cell-value tone-${(aiAnalysis.language_tone || '').toLowerCase()}`}>
+                      {aiAnalysis.language_tone || 'N/A'}
+                    </span>
                   </div>
 
-                  {/* Risk Summary */}
-                  <div className="ai-risk-summary">
-                    <p>{aiAnalysis.risk_summary}</p>
+                  {/* Source Quality */}
+                  <div className="ai-grid-cell">
+                    <span className="ai-cell-label">Source Quality</span>
+                    <span className={`ai-cell-value quality-${(aiAnalysis.source_quality || '').toLowerCase()}`}>
+                      {aiAnalysis.source_quality || 'N/A'}
+                    </span>
                   </div>
 
-                  {/* Analysis Grid */}
-                  <div className="ai-grid">
-                    {/* Language Tone */}
-                    <div className="ai-grid-cell">
-                      <span className="ai-cell-label">Language Tone</span>
-                      <span className={`ai-cell-value tone-${(aiAnalysis.language_tone || '').toLowerCase()}`}>
-                        {aiAnalysis.language_tone || 'N/A'}
-                      </span>
-                    </div>
-
-                    {/* Source Quality */}
-                    <div className="ai-grid-cell">
-                      <span className="ai-cell-label">Source Quality</span>
-                      <span className={`ai-cell-value quality-${(aiAnalysis.source_quality || '').toLowerCase()}`}>
-                        {aiAnalysis.source_quality || 'N/A'}
-                      </span>
-                    </div>
-
-                    {/* Confidence Reasoning */}
-                    <div className="ai-grid-cell ai-cell-wide">
-                      <span className="ai-cell-label">Confidence Reasoning</span>
-                      <span className="ai-cell-value">{aiAnalysis.confidence_reasoning}</span>
-                    </div>
+                  {/* Confidence Reasoning */}
+                  <div className="ai-grid-cell ai-cell-wide">
+                    <span className="ai-cell-label">Confidence Reasoning</span>
+                    <span className="ai-cell-value">{aiAnalysis.confidence_reasoning}</span>
                   </div>
+                </div>
 
-                  {/* Red Flags & Trust Signals */}
-                  <div className="ai-signals-row">
-                    {aiAnalysis.key_red_flags?.length > 0 && (
-                      <div className="ai-signal-group signal-red">
-                        <div className="signal-header">
-                          <Flag size={14} />
-                          <span>Red Flags Detected</span>
-                        </div>
-                        <div className="signal-chips">
-                          {aiAnalysis.key_red_flags.map((flag, i) => (
-                            <span key={i} className="signal-chip chip-red">{flag}</span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                    {aiAnalysis.key_trust_signals?.length > 0 && (
-                      <div className="ai-signal-group signal-green">
-                        <div className="signal-header">
-                          <CheckCircle size={14} />
-                          <span>Trust Signals Found</span>
-                        </div>
-                        <div className="signal-chips">
-                          {aiAnalysis.key_trust_signals.map((sig, i) => (
-                            <span key={i} className="signal-chip chip-green">{sig}</span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Manipulation Techniques */}
-                  {aiAnalysis.manipulation_techniques?.length > 0 && (
-                    <div className="ai-techniques">
+                {/* Red Flags & Trust Signals */}
+                <div className="ai-signals-row">
+                  {aiAnalysis.key_red_flags?.length > 0 && (
+                    <div className="ai-signal-group signal-red">
                       <div className="signal-header">
-                        <AlertTriangle size={14} />
-                        <span>Manipulation Techniques Identified</span>
+                        <Flag size={14} />
+                        <span>Red Flags Detected</span>
                       </div>
                       <div className="signal-chips">
-                        {aiAnalysis.manipulation_techniques.map((tech, i) => (
-                          <span key={i} className="signal-chip chip-amber">{tech}</span>
+                        {aiAnalysis.key_red_flags.map((flag, i) => (
+                          <span key={i} className="signal-chip chip-red">{flag}</span>
                         ))}
                       </div>
                     </div>
                   )}
-
-                  {/* Fact Check Suggestion */}
-                  {aiAnalysis.fact_check_suggestion && (
-                    <div className="ai-fact-check">
-                      <Info size={14} />
-                      <span><strong>Fact-Check Suggestion:</strong> {aiAnalysis.fact_check_suggestion}</span>
-                    </div>
-                  )}
-
-                  {/* Source Reasoning */}
-                  {aiAnalysis.source_reasoning && (
-                    <div className="ai-source-reasoning">
-                      <Eye size={14} />
-                      <span><strong>Source Assessment:</strong> {aiAnalysis.source_reasoning}</span>
+                  {aiAnalysis.key_trust_signals?.length > 0 && (
+                    <div className="ai-signal-group signal-green">
+                      <div className="signal-header">
+                        <CheckCircle size={14} />
+                        <span>Trust Signals Found</span>
+                      </div>
+                      <div className="signal-chips">
+                        {aiAnalysis.key_trust_signals.map((sig, i) => (
+                          <span key={i} className="signal-chip chip-green">{sig}</span>
+                        ))}
+                      </div>
                     </div>
                   )}
                 </div>
-              )}
-            </div>
-          )}
+
+                {/* Manipulation Techniques */}
+                {aiAnalysis.manipulation_techniques?.length > 0 && (
+                  <div className="ai-techniques">
+                    <div className="signal-header">
+                      <AlertTriangle size={14} />
+                      <span>Manipulation Techniques Identified</span>
+                    </div>
+                    <div className="signal-chips">
+                      {aiAnalysis.manipulation_techniques.map((tech, i) => (
+                        <span key={i} className="signal-chip chip-amber">{tech}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Fact Check Suggestion */}
+                {aiAnalysis.fact_check_suggestion && (
+                  <div className="ai-fact-check">
+                    <Info size={14} />
+                    <span><strong>Fact-Check Suggestion:</strong> {aiAnalysis.fact_check_suggestion}</span>
+                  </div>
+                )}
+
+                {/* Source Reasoning */}
+                {aiAnalysis.source_reasoning && (
+                  <div className="ai-source-reasoning">
+                    <Eye size={14} />
+                    <span><strong>Source Assessment:</strong> {aiAnalysis.source_reasoning}</span>
+                  </div>
+                )}
+
+                {onVerify && (
+                  <div className="quick-scan-upgrade-row">
+                    <button
+                      type="button"
+                      onClick={() => onVerify(result.text || inputText, result.model_key || activeModel, forceBackup)}
+                      className="btn-deep-verify scan-btn"
+                      disabled={loading || verifyLoading}
+                    >
+                      <Scale size={18} />
+                      <span>Upgrade to Full Deep Verify (Web + Fact-Checks)</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </section>
       ) : null}
-
-      {/* Deep Verification Loading State */}
-      {verifyLoading && (
-        <section className="glass-panel scanning-dossier-card" id="section-live-verify" aria-live="polite">
-          <div className="scanning-header-row">
-            <div className="scanning-icon-container">
-              <Scale size={24} className="spinning-cpu-icon" />
-              <div className="scanning-pulse-ring"></div>
-            </div>
-            <div className="scanning-titles">
-              <h3 className="scanning-title">Running 3-Layer Deep Verification Pipeline...</h3>
-              <p className="scanning-subtitle">
-                Evaluating BERT style weights, querying fact-check &amp; news sources, and synthesizing AI Judge verdict
-              </p>
-            </div>
-          </div>
-          <div className="scanning-track">
-            <div className="scanning-beam"></div>
-          </div>
-        </section>
-      )}
-
-      {/* 3-Layer Deep Verification Report Card */}
-      {!verifyLoading && verifyResult && (
-        <VerifyReportCard verifyResult={verifyResult} models={models} />
-      )}
     </div>
   );
 }

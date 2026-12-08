@@ -158,6 +158,8 @@ export default function App() {
   // Handler for 3-layer / dual-track deep verification pipeline
   const handleVerify = async (text, modelKey, forceBackup = false) => {
     setVerifyLoading(true);
+    setScanResult(null);
+    setAiAnalysis(null);
     setVerifyResult(null);
     try {
       const res = await fetch('/api/verify', {

@@ -69,8 +69,28 @@ export default function VerticalNavbar({
           }
         ];
 
-        // SMART: Show loading indicator section if currently scanning
-        if (scanLoading) {
+        if (verifyLoading) {
+          sections.push({
+            id: 'section-live-verify',
+            title: 'Deep Verification',
+            subtitle: 'Running Unified Pipeline',
+            icon: Scale,
+            badge: 'Verifying...',
+            badgeType: 'scanning',
+            isScanning: true
+          });
+        } else if (verifyResult) {
+          const grade = verifyResult.credibility_grade || 'C';
+          sections.push({
+            id: 'section-live-verify',
+            title: 'Unified Verify Report',
+            subtitle: verifyResult.final_verdict || 'Deep Verify',
+            icon: Scale,
+            badge: `Grade ${grade}`,
+            badgeType: grade === 'A' || grade === 'B' ? 'real' : grade === 'C' ? 'indigo' : 'fake',
+            isResultItem: true
+          });
+        } else if (scanLoading) {
           sections.push({
             id: 'section-live-loading',
             title: 'Neural Inference',
@@ -80,14 +100,11 @@ export default function VerticalNavbar({
             badgeType: 'scanning',
             isScanning: true
           });
-        }
-
-        // SMART: Only show results sections if a scan result actually exists!
-        if (scanResult) {
+        } else if (scanResult) {
           const isReal = scanResult.label === 'REAL';
           sections.push({
             id: 'section-live-verdict',
-            title: 'Veracity Verdict',
+            title: 'Quick Scan Verdict',
             subtitle: `${scanResult.confidence_pct}% Certainty`,
             icon: isReal ? ShieldCheck : AlertTriangle,
             badge: isReal ? 'AUTHENTIC' : 'DISINFORMATION',
@@ -116,29 +133,6 @@ export default function VerticalNavbar({
               isResultItem: true
             });
           }
-        }
-
-        if (verifyLoading) {
-          sections.push({
-            id: 'section-live-verify',
-            title: 'Deep Verification',
-            subtitle: 'Running 3-Layer Pipeline',
-            icon: Scale,
-            badge: 'Verifying...',
-            badgeType: 'scanning',
-            isScanning: true
-          });
-        } else if (verifyResult) {
-          const grade = verifyResult.credibility_grade || 'C';
-          sections.push({
-            id: 'section-live-verify',
-            title: 'Deep Verify Report',
-            subtitle: verifyResult.final_verdict || '3-Layer Report',
-            icon: Scale,
-            badge: `Grade ${grade}`,
-            badgeType: grade === 'A' || grade === 'B' ? 'real' : grade === 'C' ? 'indigo' : 'fake',
-            isResultItem: true
-          });
         }
 
         return sections;
