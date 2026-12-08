@@ -90,6 +90,11 @@ export default function VerifyReportCard({ verifyResult, models = [] }) {
   const similarClaims = evidenceLayer?.similar_past_claims || [];
   const scrapedPassages = webGrounding?.passages || [];
 
+  const bridgingInteractions = Number(bridgingConsensus?.interaction_count ?? 0);
+  const hasBridgingData =
+    Boolean(bridgingConsensus) &&
+    bridgingInteractions > 0 &&
+    bridgingConsensus?.consensus_status !== 'INSUFFICIENT_INTERACTIONS';
   const bridgingScore = Number(bridgingConsensus?.bridging_score ?? 0);
   const polarityFactor = Number(bridgingConsensus?.polarity_factor ?? 0);
   const bridgingMeterPct = Math.max(0, Math.min(100, ((bridgingScore + 1) / 2) * 100));
@@ -302,17 +307,25 @@ export default function VerifyReportCard({ verifyResult, models = [] }) {
                       <div className="bmf-meter-labels font-mono">
                         <span>-1.0 (Fake)</span>
                         <span>
-                          i<sub>n</sub> = {bridgingScore >= 0 ? `+${bridgingScore.toFixed(4)}` : bridgingScore.toFixed(4)}
+                          {hasBridgingData ? (
+                            <>
+                              i<sub>n</sub> = {bridgingScore >= 0 ? `+${bridgingScore.toFixed(4)}` : bridgingScore.toFixed(4)}
+                            </>
+                          ) : (
+                            'No crowd consensus data'
+                          )}
                         </span>
                         <span>+1.0 (Real)</span>
                       </div>
                       <div className="bmf-meter-track">
                         <div className="bmf-meter-center" />
-                        <div
-                          className="bmf-meter-marker"
-                          style={{ left: `calc(${bridgingMeterPct}% - 5px)` }}
-                          title={`Bridging intercept i_n = ${bridgingScore.toFixed(4)}`}
-                        />
+                        {hasBridgingData && (
+                          <div
+                            className="bmf-meter-marker"
+                            style={{ left: `calc(${bridgingMeterPct}% - 5px)` }}
+                            title={`Bridging intercept i_n = ${bridgingScore.toFixed(4)}`}
+                          />
+                        )}
                       </div>
                     </div>
 

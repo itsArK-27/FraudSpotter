@@ -67,10 +67,11 @@ export default function LiveAnalysisTab({
     onVerify(inputText, activeModel, forceBackup);
   };
 
+  const isUnavailable = !result?.label || result.label === "Model Unavailable";
   const isReal = result?.label === "REAL";
-  const probReal = result?.scores?.REAL ? (result.scores.REAL * 100).toFixed(1) : "50.0";
-  const probFake = result?.scores?.FAKE ? (result.scores.FAKE * 100).toFixed(1) : "50.0";
-  const certainty = result?.confidence_pct || 50.0;
+  const probReal = result?.scores?.REAL != null ? (Number(result.scores.REAL) * 100).toFixed(1) : "0.0";
+  const probFake = result?.scores?.FAKE != null ? (Number(result.scores.FAKE) * 100).toFixed(1) : "0.0";
+  const certainty = result?.confidence_pct != null ? result.confidence_pct : 0;
 
   return (
     <div className="tab-pane-full">
@@ -284,12 +285,18 @@ export default function LiveAnalysisTab({
                   AUTOMATED VERACITY VERDICT · {result.model_key?.toUpperCase()}
                 </div>
                 <h1 className="verdict-title">
-                  {isReal ? "VERIFIED AUTHENTIC NEWS" : "DISINFORMATION / FAKE NEWS DETECTED"}
+                  {isUnavailable
+                    ? "MODEL CHECKPOINT UNAVAILABLE"
+                    : isReal
+                      ? "VERIFIED AUTHENTIC NEWS"
+                      : "DISINFORMATION / FAKE NEWS DETECTED"}
                 </h1>
                 <p className="verdict-summary">
-                  {isReal 
-                    ? "Neutral journalistic structure, formal attribution, and factual reporting patterns detected."
-                    : "Elevated emotional language, conspiratorial hooks, or sensationalist framing detected."}
+                  {isUnavailable
+                    ? "No trained checkpoint could be loaded for this model key. Verify model files or choose another backbone."
+                    : isReal 
+                      ? "Neutral journalistic structure, formal attribution, and factual reporting patterns detected."
+                      : "Elevated emotional language, conspiratorial hooks, or sensationalist framing detected."}
                 </p>
               </div>
             </div>
