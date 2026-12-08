@@ -136,6 +136,25 @@ class TestResolveModelDir(unittest.TestCase):
                 },
             )
 
+    def test_relative_output_dir_resolves_from_non_root_cwd(self):
+        cfg = {
+            "models": {
+                "distilbert": {"output_dir": "models/distilbert"},
+                "bert": {"output_dir": "models/bert"},
+            }
+        }
+        expected = PROJECT_ROOT / "models" / "distilbert" / "kaggle" / "best_model"
+        if not expected.exists():
+            self.skipTest("Local distilbert_kaggle checkpoint not present")
+
+        old_cwd = os.getcwd()
+        try:
+            os.chdir(str(PROJECT_ROOT / "app"))
+            resolved = resolve_model_dir(cfg, "distilbert", "kaggle")
+            self.assertEqual(resolved.resolve(), expected.resolve())
+        finally:
+            os.chdir(old_cwd)
+
 
 class TestDeploymentConfigs(unittest.TestCase):
     def test_render_yaml_valid(self):

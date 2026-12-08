@@ -433,6 +433,51 @@ class TestDualTrackApiRouting(unittest.TestCase):
             self.assertEqual(body_forced["track_used"], "cold_start_backup")
             self.assertIn("force_backup=True", body_forced["routing_reason"])
 
+    def test_judge_error_preserves_fallback_confidence_and_model_resolution(self) -> None:
+        from app.api_server import _resolve_model_key
+
+        with patch.dict(
+            demo.AVAILABLE_MODELS,
+            {
+                "distilbert_kaggle": False,
+                "bert_kaggle": True,
+                "distilbert_liar": False,
+                "bert_liar": False,
+            },
+            clear=True,
+        ):
+            self.assertEqual(_resolve_model_key("distilbert_kaggle"), "bert_kaggle")
+            self.assertEqual(_resolve_model_key("bert_kaggle"), "bert_kaggle")
+
+        errored_judge = {
+            "final_verdict": "UNVERIFIABLE",
+            "confidence": 0.0,
+            "verdict_reasoning": "Judge evaluation encountered an error",
+            "recommendation": "Manual review recommended.",
+            "credibility_grade": "D",
+            "_meta": {"error": "rate limit"},
+        }
+        with patch.object(
+            demo, "run_prediction", return_value=("FAKE", 0.93, {"REAL": 0.07, "FAKE": 0.93}, 3.5)
+        ), patch.object(
+            demo, "fast_heuristic_salience", return_value=(["SHOCKING"], [-0.5])
+        ), patch(
+            "app.api_server.retrieve_evidence", return_value=EvidencePacket(query="test")
+        ), patch(
+            "app.api_server.is_judge_available", return_value=True
+        ), patch(
+            "app.api_server.judge_headline", return_value=errored_judge
+        ):
+            resp = self.client.post(
+                "/api/verify",
+                json={"text": "SHOCKING claim with judge error", "force_backup": True},
+            )
+        self.assertEqual(resp.status_code, 200)
+        body = resp.json()
+        self.assertEqual(body["final_verdict"], "LIKELY FAKE")
+        self.assertAlmostEqual(body["final_confidence"], 0.93, places=4)
+        self.assertEqual(body["credibility_grade"], "F")
+
 
 if __name__ == "__main__":
     unittest.main()
